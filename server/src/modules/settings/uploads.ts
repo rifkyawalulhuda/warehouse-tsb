@@ -18,6 +18,25 @@ export const UPLOAD_PATH = '/api/uploads'
  */
 const MAX_BYTES = 2 * 1024 * 1024
 
+/**
+ * Denah gudang boleh lebih besar: yang diunggah adalah hasil pindai atau foto
+ * denah bangunan, bukan panel halaman masuk. Batas 2 MB menolak hampir semua
+ * foto ponsel sebelum sempat disimpan, dan denah yang diperkecil sampai muat
+ * kehilangan justru label dock yang dibutuhkan.
+ *
+ * Klien tetap memperkecil gambar sebelum mengirim (lihat `downscaleImage`),
+ * jadi 8 MB di sini adalah batas aman untuk berkas yang lolos tanpa dikecilkan,
+ * bukan ukuran yang diharapkan tiba setiap kali.
+ */
+const MAX_MAP_BYTES = 8 * 1024 * 1024
+
+/**
+ * Batas parser biner selalu di atas batas berkasnya, supaya berkas yang
+ * kebesaran tetap mendapat pesan `UPLOAD_TOO_LARGE` yang jelas, bukan galat
+ * parser `entity.too.large` yang membingungkan.
+ */
+const PARSE_SLACK = 1024 * 1024
+
 /** Tipe yang diterima, beserta ekstensi yang dipakai saat disimpan. */
 const SIGNATURES: { mime: string; ext: string; test: (b: Buffer) => boolean }[] = [
   {
@@ -116,18 +135,32 @@ export const uploadsRouter = Router()
 const rawImage = express.raw({ type: () => true, limit: '3mb' })
 
 /**
+ * Parser yang sama untuk denah, dengan batas lebih longgar. Dipisah karena
+ * `limit` terikat pada instance middleware, dan memakai satu parser berbatas
+ * 9 MB untuk logo akan membuat logo 5 MB lolos sampai ke pemeriksaan ukuran —
+ * boros, meski akhirnya tetap ditolak.
+ */
+const rawMapImage = express.raw({
+  type: () => true,
+  limit: `${Math.ceil((MAX_MAP_BYTES + PARSE_SLACK) / (1024 * 1024))}mb`,
+})
+
+/**
  * Satu penangan untuk semua unggahan gambar: yang berbeda hanya awalan nama
  * berkas, supaya gambar panel dan logo tidak pernah tertukar di folder disk.
  */
-function handleUpload(prefix: string) {
+function handleUpload(prefix: string, maxBytes = MAX_BYTES) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       const body = req.body
       if (!Buffer.isBuffer(body) || body.length === 0) {
         throw badRequest('UPLOAD_EMPTY', 'Berkas gambar kosong.')
       }
-      if (body.length > MAX_BYTES) {
-        throw badRequest('UPLOAD_TOO_LARGE', 'Gambar maksimal 2 MB.')
+      if (body.length > maxBytes) {
+        throw badRequest(
+          'UPLOAD_TOO_LARGE',
+          `Gambar maksimal ${Math.round(maxBytes / (1024 * 1024))} MB.`
+        )
       }
 
       const kind = sniff(body)
@@ -173,4 +206,17 @@ uploadsRouter.put(
   requireExactRole('ADMIN'),
   rawImage,
   handleUpload('app-logo')
+)
+
+/**
+ * `PUT /api/uploads/warehouse-map` — denah gudang. Batasnya 8 MB, bukan 2 MB:
+ * lihat `MAX_MAP_BYTES`. Klien memperkecil gambar sebelum mengirim, jadi rute
+ * ini menerima berkas yang lolos tanpa dikecilkan.
+ */
+uploadsRouter.put(
+  '/warehouse-map',
+  requireAuth,
+  requireExactRole('ADMIN'),
+  rawMapImage,
+  handleUpload('warehouse-map', MAX_MAP_BYTES)
 )

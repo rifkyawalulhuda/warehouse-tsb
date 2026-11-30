@@ -40,6 +40,68 @@ afterAll(async () => {
   await prisma.$disconnect()
 })
 
+describe('warehouse map upload', () => {
+  const pngOfSize = (bytes: number) => {
+    const buffer = Buffer.alloc(bytes, 0)
+    PNG_HEADER.copy(buffer, 0)
+    return buffer
+  }
+
+  it('accepts a 5 MB map image', async () => {
+    const response = await request(app)
+      .put('/api/uploads/warehouse-map')
+      .set('Cookie', adminCookie)
+      .set('Content-Type', 'image/png')
+      .send(pngOfSize(5 * 1024 * 1024))
+
+    expect(response.status).toBe(200)
+    expect(response.body.data.url).toMatch(/^\/api\/uploads\/warehouse-map-/)
+  })
+
+  it('rejects a map image over 8 MB', async () => {
+    const response = await request(app)
+      .put('/api/uploads/warehouse-map')
+      .set('Cookie', adminCookie)
+      .set('Content-Type', 'image/png')
+      .send(pngOfSize(9 * 1024 * 1024))
+
+    expect(response.status).toBe(400)
+    expect(response.body.error.code).toBe('UPLOAD_TOO_LARGE')
+  })
+
+  it('keeps the 2 MB limit on the logo endpoint', async () => {
+    const response = await request(app)
+      .put('/api/uploads/logo')
+      .set('Cookie', adminCookie)
+      .set('Content-Type', 'image/png')
+      .send(pngOfSize(2.5 * 1024 * 1024))
+
+    expect(response.status).toBe(400)
+    expect(response.body.error.code).toBe('UPLOAD_TOO_LARGE')
+  })
+
+  it('rejects a non-admin', async () => {
+    const response = await request(app)
+      .put('/api/uploads/warehouse-map')
+      .set('Cookie', customerCookie)
+      .set('Content-Type', 'image/png')
+      .send(pngOfSize(1024))
+
+    expect(response.status).toBe(403)
+  })
+
+  it('rejects a file that is not a real image', async () => {
+    const response = await request(app)
+      .put('/api/uploads/warehouse-map')
+      .set('Cookie', adminCookie)
+      .set('Content-Type', 'image/png')
+      .send(Buffer.from('not an image at all'))
+
+    expect(response.status).toBe(400)
+    expect(response.body.error.code).toBe('UPLOAD_TYPE')
+  })
+})
+
 describe('warehouse map schema', () => {
   it('defaults a new warehouse to no map and no stale flag', async () => {
     const warehouse = await prisma.warehouse.create({ data: { name: 'Gudang Peta' } })
