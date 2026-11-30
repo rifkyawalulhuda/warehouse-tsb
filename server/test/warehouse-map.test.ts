@@ -33,11 +33,11 @@ beforeEach(async () => {
       { dockCode: 'PETA2', allowedActivity: 'BOTH' },
     ],
   })
-  warehouseId = seeded.warehouses[0].id
-  dockId = seeded.docks[0].id
+  warehouseId = seeded.warehouses[0]!.id
+  dockId = seeded.docks[0]!.id
   customerId = seeded.customerA.id
   createdById = seeded.customer.id
-  truckTypeId = seeded.truckTypes[0].id
+  truckTypeId = seeded.truckTypes[0]!.id
   adminCookie = await loginCookie(app, 'admin@test.local')
   customerCookie = await loginCookie(app, 'customer1@test.local')
 })
