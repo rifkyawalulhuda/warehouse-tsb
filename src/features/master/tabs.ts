@@ -5,6 +5,7 @@
 export const MASTER_TABS = [
   'docks',
   'warehouses',
+  'map',
   'truck-types',
   'process-types',
   'customers',

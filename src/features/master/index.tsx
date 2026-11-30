@@ -4,6 +4,7 @@ import {
   Building2,
   ClipboardList,
   Factory,
+  Map as MapIcon,
   PackageCheck,
   Truck,
   Users as UsersIcon,
@@ -13,14 +14,19 @@ import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
 import { apiErrorMessage } from '@/lib/api/client'
 import {
+  confirmMapPoints,
   fetchCustomers,
   fetchDocks,
   fetchProcessTypes,
   fetchSettings,
   fetchTruckTypes,
   fetchUsers,
+  fetchWarehouseMapEditor,
   fetchWarehouses,
+  saveDockMapPoint,
+  saveWarehouseMapImage,
   updateDock,
+  uploadWarehouseMap,
 } from '@/lib/api/endpoints'
 import type {
   Customer,
@@ -31,6 +37,8 @@ import type {
   Warehouse,
 } from '@/lib/api/types'
 import { useT } from '@/lib/i18n'
+import { downscaleImage } from '@/lib/image-downscale'
+import type { MapPoint } from '@/lib/map-points'
 import { useRealtimeSync } from '@/hooks/use-realtime'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -45,6 +53,7 @@ import { SummaryCard } from './shared'
 import { MASTER_TABS, type MasterTab } from './tabs'
 import { TruckTypeDialog, TruckTypeSection } from './truck-type-section'
 import { UsersSection } from './users-section'
+import { WarehouseMapSection } from './warehouse-map-section'
 import { WarehouseDialog, WarehouseSection } from './warehouse-section'
 
 /**
@@ -156,6 +165,61 @@ export function MasterData({ initialTab }: { initialTab?: MasterTab }) {
     onError: (error) => toast.error(apiErrorMessage(error)),
   })
 
+  /* ----------------------------- Denah gudang ----------------------------- */
+
+  // Denah dimuat per gudang; `null` berarti Admin belum memilih gudang.
+  const [mapWarehouseId, setMapWarehouseId] = useState<number | null>(null)
+  const mapQuery = useQuery({
+    queryKey: ['master', 'warehouse-map', mapWarehouseId],
+    queryFn: () => fetchWarehouseMapEditor(mapWarehouseId!),
+    enabled: mapWarehouseId !== null,
+  })
+
+  // Editor dan peta yang dibaca supir memakai data yang sama, jadi setiap
+  // perubahan titik atau gambar harus menyegarkan keduanya.
+  const refreshMap = () => {
+    void queryClient.invalidateQueries({
+      queryKey: ['master', 'warehouse-map'],
+    })
+    void queryClient.invalidateQueries({ queryKey: ['master', 'docks'] })
+    void queryClient.invalidateQueries({ queryKey: ['booking-map'] })
+    void queryClient.invalidateQueries({ queryKey: ['public-ticket'] })
+  }
+
+  const uploadMap = useMutation({
+    mutationFn: async (file: File) => {
+      if (mapWarehouseId === null) throw new Error('Pilih gudang dulu')
+      // Denah hasil foto bisa 6 MB; batas server 8 MB tapi jaringan gudang
+      // lebih suka 2400 px.
+      const scaled = await downscaleImage(file)
+      const url = await uploadWarehouseMap(scaled)
+      return saveWarehouseMapImage(mapWarehouseId, url)
+    },
+    onSuccess: () => {
+      toast.success(t('master.mapUploaded'))
+      refreshMap()
+    },
+    onError: (error) => toast.error(apiErrorMessage(error)),
+  })
+
+  const confirmPoints = useMutation({
+    mutationFn: () => confirmMapPoints(mapWarehouseId!),
+    onSuccess: () => refreshMap(),
+    onError: (error) => toast.error(apiErrorMessage(error)),
+  })
+
+  const placePointMutation = useMutation({
+    mutationFn: ({
+      dockId,
+      point,
+    }: {
+      dockId: number
+      point: MapPoint | null
+    }) => saveDockMapPoint(dockId, point),
+    onSuccess: () => refreshMap(),
+    onError: (error) => toast.error(apiErrorMessage(error)),
+  })
+
   const summary = useMemo(() => {
     const all = docks.data?.docks ?? []
     const capacities = docks.data?.capacities
@@ -258,6 +322,10 @@ export function MasterData({ initialTab }: { initialTab?: MasterTab }) {
               {summary.warehouseCount}
             </Badge>
           </TabsTrigger>
+          <TabsTrigger value='map'>
+            <MapIcon />
+            {t('master.tabMap')}
+          </TabsTrigger>
           <TabsTrigger value='truck-types'>
             <Truck />
             {t('master.tabTrucks')}
@@ -306,6 +374,25 @@ export function MasterData({ initialTab }: { initialTab?: MasterTab }) {
             query={warehouses}
             onEdit={setEditingWarehouse}
             onCreate={() => setCreatingWarehouse(true)}
+          />
+        </TabsContent>
+
+        <TabsContent value='map'>
+          <WarehouseMapSection
+            warehouses={warehouses.data ?? []}
+            map={mapQuery.data}
+            warehouseId={mapWarehouseId}
+            onPickWarehouse={setMapWarehouseId}
+            onUpload={uploadMap.mutate}
+            uploading={uploadMap.isPending}
+            onConfirm={() => confirmPoints.mutate()}
+            onPlace={(dockId, point) =>
+              placePointMutation.mutate({ dockId, point })
+            }
+            onRemovePoint={(dockId) =>
+              placePointMutation.mutate({ dockId, point: null })
+            }
+            error={mapQuery.error}
           />
         </TabsContent>
 
