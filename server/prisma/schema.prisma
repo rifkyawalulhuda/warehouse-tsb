@@ -271,7 +271,17 @@ model Warehouse {
   name     String @unique @db.VarChar(120)
   isActive Boolean @default(true) @map("is_active")
 
-  docks Dock[]
+  /// Gambar denah gudang (URL unggahan kita). null = gudang belum punya denah.
+  mapImageUrl String? @map("map_image_url") @db.VarChar(255)
+
+  /// true bila gambar denah diganti setelah titik dock ditaruh. Titik hanya
+  /// dijamin benar untuk gambar tempat ia ditaruh, jadi penggantian gambar
+  /// menaikkan bendera ini sampai Admin menyatakan titiknya sudah diperiksa.
+  /// Toast yang hilang sendiri akan terlupakan; peta yang meleset lebih buruk
+  /// daripada tidak ada peta.
+  mapPointsStale Boolean @default(false) @map("map_points_stale")
+
+  docks     Dock[]
   customers CustomerWarehouse[]
 
   @@map("warehouses")
@@ -304,6 +314,12 @@ model Dock {
   currentStatus   DockStatus   @default(AVAILABLE) @map("current_status")
   /// Nama area di dalam gudang, mis. "Area B". Teks bebas, boleh kosong.
   areaName        String?      @map("area_name") @db.VarChar(80)
+
+  /// Posisi titik dock pada denah gudang, ternormalisasi 0..1 terhadap lebar
+  /// dan tinggi gambar. Disimpan ternormalisasi supaya mengganti gambar dengan
+  /// resolusi lain tidak menggeser titik. null = dock belum ditempatkan.
+  mapX Float? @map("map_x")
+  mapY Float? @map("map_y")
 
   warehouseId Int       @map("warehouse_id")
   warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
