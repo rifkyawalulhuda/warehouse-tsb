@@ -102,6 +102,157 @@ describe('warehouse map upload', () => {
   })
 })
 
+describe('PATCH /master/warehouses/:id/map', () => {
+  const placePoint = (id: number, x: number, y: number) =>
+    request(app)
+      .patch(`/api/master/docks/${id}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x, y })
+
+  it('stores the image and leaves the stale flag down when no point exists', async () => {
+    const res = await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: '/api/uploads/warehouse-map-1-aaaa.png' })
+    expect(res.status).toBe(200)
+    expect(res.body.data.mapImageUrl).toBe('/api/uploads/warehouse-map-1-aaaa.png')
+    expect(res.body.data.mapPointsStale).toBe(false)
+  })
+
+  it('raises the stale flag when replacing an image that already has points', async () => {
+    await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: '/api/uploads/warehouse-map-1-aaaa.png' })
+    await placePoint(dockId, 0.5, 0.5)
+
+    const res = await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: '/api/uploads/warehouse-map-2-bbbb.png' })
+    expect(res.body.data.mapPointsStale).toBe(true)
+  })
+
+  it('does not raise the flag when the same URL is sent again', async () => {
+    await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: '/api/uploads/warehouse-map-1-aaaa.png' })
+    await placePoint(dockId, 0.5, 0.5)
+
+    const res = await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: '/api/uploads/warehouse-map-1-aaaa.png' })
+    expect(res.body.data.mapPointsStale).toBe(false)
+  })
+
+  it('rejects a URL that is not one of our uploads', async () => {
+    const res = await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: 'https://evil.example/x.png' })
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('MAP_IMAGE_INVALID')
+  })
+
+  it('clears the image and the stale flag when set to null', async () => {
+    const res = await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: null })
+    expect(res.status).toBe(200)
+    expect(res.body.data.mapImageUrl).toBeNull()
+    expect(res.body.data.mapPointsStale).toBe(false)
+  })
+
+  it('404s on a warehouse that does not exist', async () => {
+    const res = await request(app)
+      .patch('/api/master/warehouses/99999/map')
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: null })
+    expect(res.status).toBe(404)
+  })
+})
+
+describe('PATCH /master/warehouses/:id/map-verified', () => {
+  it('clears the stale flag', async () => {
+    await prisma.warehouse.update({ where: { id: warehouseId }, data: { mapPointsStale: true } })
+    const res = await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map-verified`)
+      .set('Cookie', adminCookie)
+      .send({})
+    expect(res.status).toBe(200)
+    expect(res.body.data.mapPointsStale).toBe(false)
+  })
+
+  it('404s on a warehouse that does not exist', async () => {
+    const res = await request(app)
+      .patch('/api/master/warehouses/99999/map-verified')
+      .set('Cookie', adminCookie)
+      .send({})
+    expect(res.status).toBe(404)
+  })
+})
+
+describe('PATCH /master/docks/:id/map-point', () => {
+  it('stores a normalized point', async () => {
+    const res = await request(app)
+      .patch(`/api/master/docks/${dockId}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x: 0.25, y: 0.75 })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ mapX: 0.25, mapY: 0.75 })
+  })
+
+  it('keeps a point exactly on the edge', async () => {
+    const res = await request(app)
+      .patch(`/api/master/docks/${dockId}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x: 0, y: 1 })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ mapX: 0, mapY: 1 })
+  })
+
+  it('clears the point with null', async () => {
+    await request(app)
+      .patch(`/api/master/docks/${dockId}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x: 0.5, y: 0.5 })
+    const res = await request(app)
+      .patch(`/api/master/docks/${dockId}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x: null, y: null })
+    expect(res.body.data).toMatchObject({ mapX: null, mapY: null })
+  })
+
+  it('rejects a coordinate outside 0..1', async () => {
+    const res = await request(app)
+      .patch(`/api/master/docks/${dockId}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x: 1.5, y: 0.5 })
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('MAP_POINT_INVALID')
+  })
+
+  it('rejects a half-specified point', async () => {
+    const res = await request(app)
+      .patch(`/api/master/docks/${dockId}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x: 0.5, y: null })
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('MAP_POINT_INVALID')
+  })
+
+  it('rejects a non-admin', async () => {
+    const res = await request(app)
+      .patch(`/api/master/docks/${dockId}/map-point`)
+      .set('Cookie', customerCookie)
+      .send({ x: 0.5, y: 0.5 })
+    expect(res.status).toBe(403)
+  })
+})
+
 describe('warehouse map schema', () => {
   it('defaults a new warehouse to no map and no stale flag', async () => {
     const warehouse = await prisma.warehouse.create({ data: { name: 'Gudang Peta' } })

@@ -6,6 +6,8 @@ import { conflict, notFound } from '../../lib/http-error'
 import { requireAuth, requireExactRole } from '../../middleware/auth'
 import { capacityMap, getSettings } from '../../lib/settings'
 import { blocksForDuration as blocksForDurationMinutes } from '../../lib/blocks'
+import { assertMapImageUrl, assertMapPoint } from './map'
+import { removeUploadedFile } from '../settings/uploads'
 
 export const masterRouter = Router()
 
@@ -178,6 +180,102 @@ masterRouter.patch('/warehouses/:id', requireExactRole('ADMIN'), async (req, res
         await tx.warehouseSetting.update({ where: { id: DEFAULT_WAREHOUSE_ID }, data: { warehouseName: body.name } })
       }
       return warehouse
+    })
+    res.json({ data: updated })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/* --------------------------- Denah gudang ----------------------- */
+
+/**
+ * `PATCH /api/master/warehouses/:id/map` — memasang, mengganti, atau
+ * menghapus gambar denah sebuah gudang.
+ *
+ * Mengganti gambar menaikkan `mapPointsStale` bila sudah ada titik dock:
+ * titik hanya dijamin benar untuk gambar tempat ia ditaruh. Bendera itu
+ * bertahan sampai Admin menyatakan titiknya sudah diperiksa — pemberitahuan
+ * yang hilang sendiri akan terlupakan, dan peta yang meleset lebih buruk
+ * daripada tidak ada peta.
+ */
+masterRouter.patch('/warehouses/:id/map', requireExactRole('ADMIN'), async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id)) throw notFound('Gudang tidak ditemukan')
+
+    const existing = await prisma.warehouse.findUnique({ where: { id } })
+    if (!existing) throw notFound('Gudang tidak ditemukan')
+
+    const mapImageUrl = assertMapImageUrl(req.body?.mapImageUrl)
+    const replacing = mapImageUrl !== existing.mapImageUrl
+
+    const placedCount =
+      mapImageUrl === null
+        ? 0
+        : await prisma.dock.count({
+            where: { warehouseId: id, mapX: { not: null }, mapY: { not: null } },
+          })
+
+    const mapPointsStale =
+      mapImageUrl === null ? false : existing.mapPointsStale || (replacing && placedCount > 0)
+
+    const updated = await prisma.warehouse.update({
+      where: { id },
+      data: { mapImageUrl, mapPointsStale },
+      select: { mapImageUrl: true, mapPointsStale: true },
+    })
+
+    // Berkas lama dihapus SETELAH pembaruan berhasil: kalau penghapusan
+    // didahulukan lalu update gagal, denah yang masih dipakai hilang.
+    if (replacing && existing.mapImageUrl) {
+      await removeUploadedFile(existing.mapImageUrl)
+    }
+
+    res.json({ data: updated })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** `PATCH /api/master/warehouses/:id/map-verified` — Admin menyatakan titiknya benar. */
+masterRouter.patch(
+  '/warehouses/:id/map-verified',
+  requireExactRole('ADMIN'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id)
+      if (!Number.isInteger(id)) throw notFound('Gudang tidak ditemukan')
+
+      const existing = await prisma.warehouse.findUnique({ where: { id } })
+      if (!existing) throw notFound('Gudang tidak ditemukan')
+
+      const updated = await prisma.warehouse.update({
+        where: { id },
+        data: { mapPointsStale: false },
+        select: { mapPointsStale: true },
+      })
+      res.json({ data: updated })
+    } catch (error) {
+      next(error)
+    }
+  }
+)
+
+/** `PATCH /api/master/docks/:id/map-point` — menaruh atau menghapus titik dock. */
+masterRouter.patch('/docks/:id/map-point', requireExactRole('ADMIN'), async (req, res, next) => {
+  try {
+    const point = assertMapPoint(req.body)
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id)) throw notFound('Dock tidak ditemukan')
+
+    const existing = await prisma.dock.findUnique({ where: { id }, select: { id: true } })
+    if (!existing) throw notFound('Dock tidak ditemukan')
+
+    const updated = await prisma.dock.update({
+      where: { id },
+      data: { mapX: point.x, mapY: point.y },
+      select: { id: true, mapX: true, mapY: true },
     })
     res.json({ data: updated })
   } catch (error) {
