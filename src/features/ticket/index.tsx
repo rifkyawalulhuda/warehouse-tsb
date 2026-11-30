@@ -21,6 +21,7 @@ import { StatusBadge } from '@/components/status-badge'
 import { TicketPanel } from './ticket-panel'
 import './ticket-print.css'
 import { TicketTimeline } from './timeline'
+import { WarehouseMapView } from './warehouse-map'
 
 /**
  * Halaman ini dibuka supir tanpa login. QR hanya ditampilkan setelah data
@@ -174,6 +175,8 @@ export function TicketPage() {
           }}
         />
       )}
+
+      {ticket.warehouseMap && <WarehouseMapView map={ticket.warehouseMap} />}
 
       {ticket.timeLog?.gateInAt && (
         <Card>

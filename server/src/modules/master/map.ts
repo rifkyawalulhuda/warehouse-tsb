@@ -49,7 +49,7 @@ export function assertMapPoint(input: unknown): { x: number | null; y: number | 
 /** Bentuk denah yang dikirim ke layar pembaca. */
 export interface WarehouseMap {
   mapImageUrl: string
-  dockMapPoint: { x: number; y: number }
+  dockMapPoint: { dockCode: string; x: number; y: number }
   docks: { dockCode: string; x: number; y: number }[]
 }
 
@@ -91,7 +91,11 @@ export async function warehouseMapPayload(
 
   return {
     mapImageUrl: warehouse.mapImageUrl,
-    dockMapPoint: { x: assigned.mapX, y: assigned.mapY },
+    dockMapPoint: {
+      dockCode: assigned.dockCode,
+      x: assigned.mapX,
+      y: assigned.mapY,
+    },
     docks: docks
       .filter((dock) => dock.mapX !== null && dock.mapY !== null)
       .map((dock) => ({ dockCode: dock.dockCode, x: dock.mapX as number, y: dock.mapY as number })),

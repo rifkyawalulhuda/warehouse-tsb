@@ -374,7 +374,7 @@ export type PublicTicket = {
  */
 export type WarehouseMap = {
   mapImageUrl: string
-  dockMapPoint: { x: number; y: number }
+  dockMapPoint: { dockCode: string; x: number; y: number }
   docks: { dockCode: string; x: number; y: number }[]
 }
 
