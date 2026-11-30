@@ -36,6 +36,8 @@ import type {
   ProcessType,
   ProcessTypeInput,
   Warehouse,
+  WarehouseMap,
+  WarehouseMapEditor,
 } from './types'
 
 /* -------------------------------- auth ------------------------------- */
@@ -62,7 +64,10 @@ export function updateProfile(payload: { name?: string; phone?: string }) {
   return patchData<AccountProfile>('/account/profile', payload)
 }
 
-export function updateAccountEmail(payload: { email: string; currentPassword: string }) {
+export function updateAccountEmail(payload: {
+  email: string
+  currentPassword: string
+}) {
   return patchData<AccountProfile>('/account/email', payload)
 }
 
@@ -186,6 +191,53 @@ export function updateWarehouse(
   return patchData<Warehouse>(`/master/warehouses/${id}`, payload)
 }
 
+/* ------------------------------ Denah gudang ------------------------------ */
+
+/** Denah + semua dock gudang, untuk editor Admin. */
+export function fetchWarehouseMapEditor(warehouseId: number) {
+  return getData<WarehouseMapEditor>(`/master/warehouses/${warehouseId}/map`)
+}
+
+/** Pasang, ganti, atau hapus gambar denah. `null` menghapusnya. */
+export function saveWarehouseMapImage(
+  warehouseId: number,
+  mapImageUrl: string | null
+) {
+  return patchData<{ mapImageUrl: string | null; mapPointsStale: boolean }>(
+    `/master/warehouses/${warehouseId}/map`,
+    { mapImageUrl }
+  )
+}
+
+/** Admin menyatakan titik dock sudah benar untuk gambar yang sekarang. */
+export function confirmMapPoints(warehouseId: number) {
+  return patchData<{ mapPointsStale: boolean }>(
+    `/master/warehouses/${warehouseId}/map-verified`,
+    {}
+  )
+}
+
+/** Taruh titik dock, atau hapus dengan `null`. */
+export function saveDockMapPoint(
+  dockId: number,
+  point: { x: number; y: number } | null
+) {
+  return patchData<{ id: number; mapX: number | null; mapY: number | null }>(
+    `/master/docks/${dockId}/map-point`,
+    point ?? { x: null, y: null }
+  )
+}
+
+/** Unggah gambar denah (sudah diperkecil di peramban). Batas server 8 MB. */
+export function uploadWarehouseMap(file: Blob) {
+  return uploadImage('/uploads/warehouse-map', file)
+}
+
+/** Denah untuk satu booking; `null` bila dock belum ditugaskan atau belum ditempatkan. */
+export function fetchBookingMap(bookingId: string) {
+  return getData<WarehouseMap | null>(`/bookings/${bookingId}/map`)
+}
+
 export function fetchTruckTypes() {
   return getData<TruckType[]>('/master/truck-types')
 }
@@ -206,7 +258,10 @@ export function createProcessType(payload: ProcessTypeInput) {
   return postData<ProcessType>('/master/process-types', payload)
 }
 
-export function updateProcessType(id: number, payload: Partial<ProcessTypeInput>) {
+export function updateProcessType(
+  id: number,
+  payload: Partial<ProcessTypeInput>
+) {
   return patchData<ProcessType>(`/master/process-types/${id}`, payload)
 }
 

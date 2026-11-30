@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { render } from 'vitest-browser-react'
 import type { PublicTicket } from '@/lib/api/types'
 import { TicketCard } from './ticket-card'
-import { buildTicketModel } from './ticket-model'
 import { TICKET_DESIGNS, TICKET_HEIGHT } from './ticket-design'
+import { buildTicketModel } from './ticket-model'
 
 /**
  * Kartu di layar dan PNG 2x harus berukuran sama. Kalau salah satu desain
@@ -39,6 +39,7 @@ const ticket: PublicTicket = {
   warehouseName: 'Gudang Cikarang',
   gracePeriodMinutes: 15,
   timeLog: null,
+  warehouseMap: null,
 }
 
 describe('ukuran kartu tiket', () => {

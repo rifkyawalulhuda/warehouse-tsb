@@ -362,6 +362,33 @@ export type PublicTicket = {
   warehouseName: string
   gracePeriodMinutes: number
   timeLog: TimeLog | null
+  warehouseMap: WarehouseMap | null
+}
+
+/**
+ * Denah gudang pada halaman baca (tiket supir, detail booking customer).
+ *
+ * `dockMapPoint` adalah dock yang ditugaskan pada booking itu — satu titik
+ * yang disorot — sementara `docks` adalah semua dock lain yang sudah
+ * ditempatkan, supaya supir bisa mencocokkan kode dock di peta.
+ */
+export type WarehouseMap = {
+  mapImageUrl: string
+  dockMapPoint: { x: number; y: number }
+  docks: { dockCode: string; x: number; y: number }[]
+}
+
+/** Denah + semua dock sebuah gudang, untuk editor Admin. */
+export type WarehouseMapEditor = {
+  mapImageUrl: string | null
+  mapPointsStale: boolean
+  docks: {
+    id: number
+    dockCode: string
+    areaName: string | null
+    mapX: number | null
+    mapY: number | null
+  }[]
 }
 
 export type ReportRow = {

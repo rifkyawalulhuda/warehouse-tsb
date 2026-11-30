@@ -26,6 +26,7 @@ const ticket: PublicTicket = {
   warehouseName: 'Gudang Cikarang',
   gracePeriodMinutes: 15,
   timeLog: null,
+  warehouseMap: null,
 }
 
 const model = buildTicketModel(ticket)

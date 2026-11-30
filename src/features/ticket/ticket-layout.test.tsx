@@ -40,6 +40,7 @@ const ticket: PublicTicket = {
   warehouseName: 'Gudang Cikarang',
   gracePeriodMinutes: 15,
   timeLog: null,
+  warehouseMap: null,
 }
 
 const model = buildTicketModel(ticket)
@@ -142,9 +143,7 @@ describe('kanvas mengikuti tata letak DOM', () => {
 
       expect(domRows.length).toBeGreaterThan(8)
 
-      const pngRows = await inkRows(
-        await renderTicketPng(model, 1, { design })
-      )
+      const pngRows = await inkRows(await renderTicketPng(model, 1, { design }))
       const last = pngRows[pngRows.length - 1]!
       expect(last.end).toBeLessThanOrEqual(TICKET_HEIGHT)
 
