@@ -16,7 +16,11 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiErrorMessage } from '@/lib/api/client'
-import { cancelBooking, fetchBooking } from '@/lib/api/endpoints'
+import {
+  cancelBooking,
+  fetchBooking,
+  fetchBookingMap,
+} from '@/lib/api/endpoints'
 import type { ApprovalStatus, BookingStatus } from '@/lib/api/types'
 import { dockWithArea } from '@/lib/dock-label'
 import {
@@ -47,6 +51,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Main } from '@/components/layout/main'
 import { ErrorBlock, LoadingBlock } from '@/components/query-state'
 import { StatusBadge } from '@/components/status-badge'
+import { WarehouseMapView } from '../ticket/warehouse-map'
 import { bookingUrgency, dockLabel } from './booking-view'
 import { VehicleDialog } from './components/vehicle-dialog'
 
@@ -75,6 +80,16 @@ export function BookingDetail() {
   const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ['bookings', 'detail', bookingId],
     queryFn: () => fetchBooking(bookingId),
+  })
+
+  // Denah diminta terpisah dari booking: gambar denah besar dan hanya berubah
+  // saat Admin menyuntingnya, jadi tidak perlu ikut di setiap pembacaan
+  // booking. Dimatikan selama dock belum ada — jawabannya pasti null.
+  const hasDock = Boolean(data?.assignedDock)
+  const mapQuery = useQuery({
+    queryKey: ['bookings', 'map', bookingId],
+    queryFn: () => fetchBookingMap(bookingId),
+    enabled: hasDock,
   })
 
   const cancel = useMutation({
@@ -336,6 +351,8 @@ export function BookingDetail() {
           </CardContent>
         </Card>
       </div>
+
+      {mapQuery.data && <WarehouseMapView map={mapQuery.data} />}
 
       <VehicleDialog
         booking={booking}
