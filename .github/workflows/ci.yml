@@ -64,6 +64,16 @@ jobs:
       - name: Generate Prisma client
         run: npm run db:generate
 
+      # `migrate deploy` hanya mencocokkan nama migrasi di `_prisma_migrations`,
+      # bukan DDL-nya: baris yang tercatat "applied" tanpa kolomnya tetap
+      # dilaporkan "up to date". Skrip ini memeriksa information_schema, lalu
+      # tes API di bawah menjalankan migrasi yang sama ke database tes.
+      - name: Apply migrations
+        run: npm run db:deploy
+
+      - name: Verify schema matches database
+        run: node server/scripts/verify-schema.cjs
+
       - name: Lint
         run: npm run lint
 
