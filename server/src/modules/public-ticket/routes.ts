@@ -10,6 +10,7 @@ import { emitBookingUpdated } from '../../realtime'
 import { writeAudit } from '../../lib/audit'
 import { publicTicketWriteLimiter } from '../../middleware/rate-limit'
 import { bookingSelect, getBookingByQrToken, statusForVehicleData } from '../bookings/repository'
+import { warehouseMapPayload } from '../master/map'
 
 export const publicTicketRouter = Router()
 
@@ -43,6 +44,13 @@ publicTicketRouter.get('/:qrToken', async (req, res, next) => {
 
     const settings = await getSettings()
 
+    // Denah hanya dikirim setelah dock ditugaskan: sebelum itu tidak ada
+    // pertanyaan "saya ke mana" yang bisa dijawab gambar ini.
+    const warehouseMap = await warehouseMapPayload(
+      booking.assignedDock?.warehouseId ?? null,
+      booking.assignedDock?.id ?? null
+    )
+
     res.json({
       data: {
         bookingCode: booking.bookingCode,
@@ -66,6 +74,7 @@ publicTicketRouter.get('/:qrToken', async (req, res, next) => {
         warehouseName: settings.warehouseName,
         gracePeriodMinutes: settings.gracePeriodMinutes,
         timeLog: booking.timeLog,
+        warehouseMap,
       },
     })
   } catch (error) {

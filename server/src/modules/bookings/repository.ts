@@ -30,7 +30,7 @@ export const bookingSelect = {
   createdBy: { select: { id: true, name: true } },
   truckType: { select: { id: true, truckName: true, durationMinutes: true, blocksRequired: true } },
   assignedDock: {
-    select: { id: true, dockCode: true, allowedActivity: true, areaName: true },
+    select: { id: true, dockCode: true, allowedActivity: true, areaName: true, warehouseId: true },
   },
   timeLog: {
     select: {

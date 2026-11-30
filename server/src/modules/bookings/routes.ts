@@ -36,6 +36,7 @@ import { transitionBooking } from './transitions'
 import { assertActiveCustomer } from '../customers/routes'
 import { generateQrToken } from '../../lib/auth'
 import { blocksForDuration } from '../../lib/blocks'
+import { warehouseMapPayload } from '../master/map'
 
 export const bookingsRouter = Router()
 
@@ -440,6 +441,44 @@ bookingsRouter.get('/my-list', requireExactRole('CUSTOMER'), async (req, res, ne
     })
 
     res.json({ data: bookings })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/**
+ * Denah gudang untuk satu booking. Aturan visibilitasnya sama dengan tiket:
+ * hanya setelah dock ditugaskan, dan customer hanya boleh melihat booking
+ * miliknya sendiri.
+ *
+ * Didaftarkan SEBELUM `/:id`, kalau tidak Express membaca "map" sebagai id.
+ */
+bookingsRouter.get('/:id/map', async (req, res, next) => {
+  try {
+    const id = pathParam(req, 'id')
+    if (!id) throw badRequest('INVALID_ID', 'ID booking tidak valid')
+
+    const booking = await prisma.booking.findUnique({
+      where: { id },
+      select: {
+        customerId: true,
+        assignedDockId: true,
+        assignedDock: { select: { warehouseId: true } },
+      },
+    })
+    if (!booking) throw notFound('Booking tidak ditemukan')
+
+    const user = req.user!
+    // 404, bukan 403: jangan mengonfirmasi keberadaan booking orang lain.
+    if (user.role === 'CUSTOMER' && booking.customerId !== user.customerId) {
+      throw notFound('Booking tidak ditemukan')
+    }
+
+    const map = await warehouseMapPayload(
+      booking.assignedDock?.warehouseId ?? null,
+      booking.assignedDockId
+    )
+    res.json({ data: map })
   } catch (error) {
     next(error)
   }

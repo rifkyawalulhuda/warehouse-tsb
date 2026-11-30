@@ -21,6 +21,9 @@ let warehouseId: number
 let dockId: number
 let adminCookie: string
 let customerCookie: string
+let customerId: string
+let createdById: string
+let truckTypeId: number
 
 beforeEach(async () => {
   await resetDatabase(prisma)
@@ -32,9 +35,41 @@ beforeEach(async () => {
   })
   warehouseId = seeded.warehouses[0].id
   dockId = seeded.docks[0].id
+  customerId = seeded.customerA.id
+  createdById = seeded.customer.id
+  truckTypeId = seeded.truckTypes[0].id
   adminCookie = await loginCookie(app, 'admin@test.local')
   customerCookie = await loginCookie(app, 'customer1@test.local')
 })
+
+/**
+ * Booking langsung di database, bukan lewat API: yang diuji di sini adalah
+ * bentuk data baca denah, bukan alur pemesanan (sudah ditutup flow-e2e).
+ */
+function createBooking(options: { qrToken: string; assignedDockId: number | null }) {
+  const start = new Date('2026-12-01T01:00:00.000Z')
+  return prisma.booking.create({
+    data: {
+      bookingCode: `PETA-${options.qrToken.slice(-4).toUpperCase()}`,
+      qrToken: options.qrToken,
+      customerId,
+      createdById,
+      activityType: 'LOADING',
+      truckTypeId,
+      bookingDate: new Date('2026-12-01T00:00:00.000Z'),
+      startTime: start,
+      endTime: new Date(start.getTime() + 60 * 60 * 1000),
+      referenceDocNo: 'DO-PETA',
+      licensePlate: 'B 1 PETA',
+      driverName: 'Supir Peta',
+      blocksLocked: 2,
+      blockStarts: [540, 570],
+      status: options.assignedDockId ? 'DOCK_ASSIGNED' : 'CHECKED_IN_ON_TIME',
+      approvalStatus: 'NOT_REQUIRED',
+      assignedDockId: options.assignedDockId,
+    },
+  })
+}
 
 afterAll(async () => {
   await prisma.$disconnect()
@@ -250,6 +285,143 @@ describe('PATCH /master/docks/:id/map-point', () => {
       .set('Cookie', customerCookie)
       .send({ x: 0.5, y: 0.5 })
     expect(res.status).toBe(403)
+  })
+})
+
+describe('GET /master/warehouses/:id/map', () => {
+  const setMap = (url: string | null) =>
+    request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: url })
+
+  it('lists every dock of the warehouse with its point', async () => {
+    await setMap('/api/uploads/warehouse-map-1-aaaa.png')
+    await request(app)
+      .patch(`/api/master/docks/${dockId}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x: 0.5, y: 0.5 })
+
+    const res = await request(app)
+      .get(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+    expect(res.status).toBe(200)
+    expect(res.body.data.mapImageUrl).toBe('/api/uploads/warehouse-map-1-aaaa.png')
+    const placed = res.body.data.docks.find((d: { id: number }) => d.id === dockId)
+    expect(placed).toMatchObject({ mapX: 0.5, mapY: 0.5 })
+  })
+
+  it('includes docks that are not placed yet, with null coordinates', async () => {
+    await setMap('/api/uploads/warehouse-map-1-aaaa.png')
+
+    const res = await request(app)
+      .get(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+    expect(res.body.data.docks).toHaveLength(2)
+    expect(res.body.data.docks[0]).toMatchObject({ mapX: null, mapY: null })
+  })
+
+  it('404s on a warehouse that does not exist', async () => {
+    const res = await request(app).get('/api/master/warehouses/99999/map').set('Cookie', adminCookie)
+    expect(res.status).toBe(404)
+  })
+})
+
+describe('ticket map payload', () => {
+  const setMap = (url: string | null) =>
+    request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: url })
+
+  const placeDock = (id: number, x: number, y: number) =>
+    request(app)
+      .patch(`/api/master/docks/${id}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x, y })
+
+  it('includes the map and the assigned dock point once a dock is assigned', async () => {
+    await setMap('/api/uploads/warehouse-map-1-aaaa.png')
+    await placeDock(dockId, 0.5, 0.5)
+    const booking = await createBooking({ qrToken: 'peta-token-assigned', assignedDockId: dockId })
+
+    const res = await request(app).get(`/api/tickets/${booking.qrToken}`)
+    expect(res.status).toBe(200)
+    expect(res.body.data.warehouseMap).toMatchObject({
+      mapImageUrl: '/api/uploads/warehouse-map-1-aaaa.png',
+      dockMapPoint: { x: 0.5, y: 0.5 },
+    })
+    expect(res.body.data.warehouseMap.docks).toContainEqual({ dockCode: 'PETA1', x: 0.5, y: 0.5 })
+  })
+
+  it('sends null when the warehouse has no map', async () => {
+    await placeDock(dockId, 0.5, 0.5)
+    const booking = await createBooking({ qrToken: 'peta-token-nomap', assignedDockId: dockId })
+
+    const res = await request(app).get(`/api/tickets/${booking.qrToken}`)
+    expect(res.body.data.warehouseMap).toBeNull()
+  })
+
+  it('sends null when the assigned dock has no point', async () => {
+    await setMap('/api/uploads/warehouse-map-1-aaaa.png')
+    const booking = await createBooking({ qrToken: 'peta-token-nopoint', assignedDockId: dockId })
+
+    const res = await request(app).get(`/api/tickets/${booking.qrToken}`)
+    expect(res.body.data.warehouseMap).toBeNull()
+  })
+
+  it('sends null when no dock is assigned yet', async () => {
+    await setMap('/api/uploads/warehouse-map-1-aaaa.png')
+    await placeDock(dockId, 0.5, 0.5)
+    const booking = await createBooking({ qrToken: 'peta-token-nodock', assignedDockId: null })
+
+    const res = await request(app).get(`/api/tickets/${booking.qrToken}`)
+    expect(res.body.data.warehouseMap).toBeNull()
+  })
+})
+
+describe('GET /bookings/:id/map', () => {
+  const setMap = (url: string | null) =>
+    request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: url })
+
+  it('returns the map for the owning customer', async () => {
+    await setMap('/api/uploads/warehouse-map-1-aaaa.png')
+    await request(app)
+      .patch(`/api/master/docks/${dockId}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x: 0.25, y: 0.75 })
+    const booking = await createBooking({ qrToken: 'peta-token-owner', assignedDockId: dockId })
+
+    const res = await request(app)
+      .get(`/api/bookings/${booking.id}/map`)
+      .set('Cookie', customerCookie)
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ dockMapPoint: { x: 0.25, y: 0.75 } })
+  })
+
+  it('hides another customer booking behind a 404', async () => {
+    await setMap('/api/uploads/warehouse-map-1-aaaa.png')
+    const booking = await createBooking({ qrToken: 'peta-token-other', assignedDockId: dockId })
+
+    const otherCookie = await loginCookie(app, 'customer2@test.local')
+    const res = await request(app)
+      .get(`/api/bookings/${booking.id}/map`)
+      .set('Cookie', otherCookie)
+    expect(res.status).toBe(404)
+  })
+
+  it('returns null before a dock is assigned', async () => {
+    await setMap('/api/uploads/warehouse-map-1-aaaa.png')
+    const booking = await createBooking({ qrToken: 'peta-token-unassigned', assignedDockId: null })
+
+    const res = await request(app)
+      .get(`/api/bookings/${booking.id}/map`)
+      .set('Cookie', customerCookie)
+    expect(res.status).toBe(200)
+    expect(res.body.data).toBeNull()
   })
 })
 

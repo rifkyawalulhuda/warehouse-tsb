@@ -189,6 +189,31 @@ masterRouter.patch('/warehouses/:id', requireExactRole('ADMIN'), async (req, res
 
 /* --------------------------- Denah gudang ----------------------- */
 
+/** `GET /api/master/warehouses/:id/map` — denah + semua dock, untuk editor Admin. */
+masterRouter.get('/warehouses/:id/map', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id)) throw notFound('Gudang tidak ditemukan')
+
+    const warehouse = await prisma.warehouse.findUnique({
+      where: { id },
+      select: {
+        mapImageUrl: true,
+        mapPointsStale: true,
+        docks: {
+          orderBy: { id: 'asc' },
+          select: { id: true, dockCode: true, areaName: true, mapX: true, mapY: true },
+        },
+      },
+    })
+    if (!warehouse) throw notFound('Gudang tidak ditemukan')
+
+    res.json({ data: warehouse })
+  } catch (error) {
+    next(error)
+  }
+})
+
 /**
  * `PATCH /api/master/warehouses/:id/map` — memasang, mengganti, atau
  * menghapus gambar denah sebuah gudang.
