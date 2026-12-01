@@ -260,4 +260,35 @@ describe('WarehouseMapSection', () => {
 
     expect(wide).toBeGreaterThan(narrow)
   })
+
+  /**
+   * Teks denah punya DUA lapisan di editor: `MapScene` yang menggambar label
+   * (putih di atas latar gelap) dan `AnnotationHitLayer` yang hanya bertugas
+   * menangkap pointer. Bila lapisan hit ikut merender teksnya, huruf yang sama
+   * muncul dua kali di posisi yang sama — putih dan hitam saling timpa.
+   *
+   * Yang diuji: teks itu hanya boleh muncul SEKALI di seluruh pohon DOM.
+   */
+  it('merender teks denah sekali saja, bukan dua kali', async () => {
+    const withLabel = makeMap({
+      annotations: [
+        { type: 'text', id: 't1', x: 0.5, y: 0.5, text: 'Pintu', size: 'md' },
+      ],
+    })
+
+    const screen = await render(
+      <WarehouseMapSection warehouses={warehouses} map={withLabel} />
+    )
+
+    const visible = screen.container.querySelectorAll('[data-map-label]')
+    expect(visible).toHaveLength(1)
+
+    // Lapisan hit tetap ada dan tetap bisa diklik...
+    const hit = screen.container.querySelector(
+      '[data-annotation="t1"]'
+    ) as HTMLElement
+    expect(hit).not.toBeNull()
+    // ...tapi tidak menggambar huruf apa pun.
+    expect(hit.textContent).toBe('')
+  })
 })

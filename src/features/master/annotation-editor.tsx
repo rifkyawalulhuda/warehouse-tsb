@@ -238,11 +238,16 @@ export function AnnotationHitLayer({
             aria-label={annotation.text}
             aria-pressed={selected}
             data-annotation={annotation.id}
-            className={`${base} -translate-x-1/2 -translate-y-1/2 rounded px-1 py-0.5 text-xs`}
+            className={`${base} -translate-x-1/2 -translate-y-1/2 rounded`}
             style={{
               left: `${annotation.x * 100}%`,
               top: `${annotation.y * 100}%`,
               outline: selected ? '2px dashed currentColor' : undefined,
+              // Tanpa teks, kotak ini menyusut jadi sebesar paddingnya dan
+              // hampir mustahil diseret. Ukuran minimumnya memberi sasaran
+              // klik yang wajar tanpa mengubah apa pun yang terlihat.
+              minWidth: '4rem',
+              minHeight: '1.75rem',
             }}
             onPointerDown={(event) => begin(event, annotation, 'move')}
             onClick={(event) => event.stopPropagation()}
@@ -250,7 +255,12 @@ export function AnnotationHitLayer({
             onPointerUp={end}
             onKeyDown={(event) => handleKey(event, annotation.id)}
           >
-            {annotation.text}
+            {/* Teks TIDAK dirender di sini. `MapScene` sudah menggambarnya
+                dengan gaya yang benar (putih di atas latar gelap); merender
+                teks yang sama lagi di lapisan ini menghasilkan dua huruf
+                bertumpuk — satu putih, satu hitam. Lapisan ini hanya
+                menangkap pointer, dan `aria-label` sudah memberi nama untuk
+                pembaca layar. */}
           </div>
         )
       })}
