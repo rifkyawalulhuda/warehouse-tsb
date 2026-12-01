@@ -96,3 +96,67 @@ describe('MapCanvas', () => {
     expect(frame!.getAttribute('style')).toContain('aspect-ratio')
   })
 })
+
+/**
+ * Penanda yang dipilih harus TERLIHAT dipilih.
+ *
+ * Sebelum diperbaiki, `pressed` hanya memberi `scale-110` dan `z-20`. Di layar
+ * sempit itu satu-satunya umpan balik yang ada, karena panel detail
+ * disembunyikan di bawah `xl` — mengklik pin di tablet nyaris tidak mengubah
+ * apa pun di layar.
+ *
+ * Warna status TIDAK boleh ikut berubah saat dipilih. Pin "terisi" yang
+ * berubah warna saat diklik akan terbaca sebagai "kosong", dan operator yang
+ * sedang mencari dock bebas akan menuju dock yang sedang dipakai. Karena itu
+ * sorotan seleksi dipasang sebagai cincin di luar pin, bukan sebagai isian.
+ */
+describe('MapMarker: penanda terpilih', () => {
+  const selectedMarker = (pressed: boolean) => (
+    <MapMarker
+      x={0.5}
+      y={0.5}
+      label='A1'
+      ariaLabel='A1'
+      tone='occupied'
+      pressed={pressed}
+      onClick={() => {}}
+    />
+  )
+
+  it('menandai dirinya terpilih untuk pembaca layar dan untuk tes', async () => {
+    const screen = await render(selectedMarker(true))
+
+    const button = screen.getByLabelText('A1').element()
+    expect(button.getAttribute('data-selected')).toBe('true')
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('tidak terlihat terpilih saat tidak dipilih', async () => {
+    const screen = await render(selectedMarker(false))
+
+    const button = screen.getByLabelText('A1').element()
+    expect(button.getAttribute('data-selected')).toBe('false')
+    const pill = button.firstElementChild as HTMLElement
+    expect(pill.classList.contains('outline-primary')).toBe(false)
+  })
+
+  it('memberi sorotan berwarna saat dipilih', async () => {
+    const screen = await render(selectedMarker(true))
+
+    const button = screen.getByLabelText('A1').element()
+    // Sorotan dipasang di pil label, bukan di area sentuh 44px: kalau di area
+    // sentuh, cincinnya melayang jauh dari label pada layar lebar.
+    const pill = button.firstElementChild as HTMLElement
+    expect(pill.classList.contains('outline-primary')).toBe(true)
+  })
+
+  it('tidak mengubah warna status pin saat dipilih', async () => {
+    // Pin `occupied` memakai `bg-primary`. Kalau seleksi menimpanya, dock yang
+    // sedang dipakai berubah rupa jadi seperti dock kosong.
+    const screen = await render(selectedMarker(true))
+
+    const button = screen.getByLabelText('A1').element()
+    const pill = button.firstElementChild as HTMLElement
+    expect(pill.className).toContain('bg-primary')
+  })
+})

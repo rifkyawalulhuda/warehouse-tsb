@@ -146,7 +146,13 @@ export function MapMarker({
   // Sasaran ketuk ditentukan ukuran jari, bukan ukuran gambar.
   const pill = cn(
     'rounded-full px-1.5 py-0.5 leading-tight font-semibold whitespace-nowrap shadow-sm',
-    markerTone[tone]
+    markerTone[tone],
+    // Sorotan seleksi memakai outline, BUKAN ring: warna ring sudah dipakai
+    // status (mis. `ring-4 ring-primary/30` untuk pin milik sendiri). Dua
+    // kelas ring-color yang bertabrakan tidak bisa diprediksi pemenangnya —
+    // urutan CSS, bukan urutan kelas — jadi pin `mine` yang dipilih bisa
+    // tampak tidak terpilih sama sekali. Outline tidak bertabrakan dengan itu.
+    pressed && 'outline outline-2 outline-offset-2 outline-primary'
   )
   const pillStyle = { fontSize: pinFontSize(pinScale) }
 
@@ -173,6 +179,7 @@ export function MapMarker({
       style={style}
       aria-label={ariaLabel}
       aria-pressed={pressed}
+      data-selected={pressed ? 'true' : 'false'}
       onClick={onClick}
     >
       <span className={pill} style={pillStyle}>
