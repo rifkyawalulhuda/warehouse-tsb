@@ -98,6 +98,34 @@ describe('pembersihan berkas unggahan', () => {
     expect(existsSync(fresh)).toBe(true)
   })
 
+  it('tidak menghapus denah gudang yang masih dirujuk gudang', async () => {
+    const used = await writeUpload('warehouse-map-dipakai.png', 72)
+    const orphan = await writeUpload('warehouse-map-yatim.png', 72)
+
+    const warehouse = await prisma.warehouse.findFirstOrThrow({ where: { name: 'Gudang Tes' } })
+    await prisma.warehouse.update({
+      where: { id: warehouse.id },
+      data: { mapImageUrl: url('warehouse-map-dipakai.png') },
+    })
+
+    const removed = await pruneOrphanUploads()
+
+    // Denah hidup di kolom gudang, bukan pengaturan: tetap dihitung sebagai rujukan.
+    expect(removed).not.toContain('warehouse-map-dipakai.png')
+    expect(existsSync(used)).toBe(true)
+    expect(removed).toContain('warehouse-map-yatim.png')
+    expect(existsSync(orphan)).toBe(false)
+  })
+
+  it('tetap menghapus denah lama yang tidak lagi dirujuk gudang mana pun', async () => {
+    const abandoned = await writeUpload('warehouse-map-tertinggal.png', 72)
+
+    const removed = await pruneOrphanUploads()
+
+    expect(removed).toContain('warehouse-map-tertinggal.png')
+    expect(existsSync(abandoned)).toBe(false)
+  })
+
   it('menolak jalur yang keluar dari folder unggahan', async () => {
     const outside = join(uploadsDir(), '..', 'berkas-di-luar.png')
     await writeFile(outside, Buffer.from('penting'))

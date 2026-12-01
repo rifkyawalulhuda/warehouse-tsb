@@ -27,7 +27,19 @@ masterRouter.use(requireAuth)
  */
 const DEFAULT_WAREHOUSE_ID = 1
 
-masterRouter.get('/docks', async (_req, res, next) => {
+/**
+ * Daftar dock beserta kapasitasnya hanya untuk Admin.
+ *
+ * `capacities` adalah jumlah dock aktif per aktivitas — angka yang juga
+ * menjadi sumber kuota — dan tiap baris `docks` memuat `allowedActivity` serta
+ * `currentStatus`, yaitu bahan yang sama untuk menghitungnya. Karena itu
+ * menyembunyikan `capacities` saja tidak cukup: satu-satunya pembaca endpoint
+ * ini adalah layar Master Data yang memang Admin, sedangkan customer mengenal
+ * dock lewat denah (`/api/map/:warehouseId`) yang sudah dibatasi aturan
+ * gudangnya. Aturan ini sama dengan pengaturan dan ketersediaan slot yang
+ * menyembunyikan angka kapasitas dari customer.
+ */
+masterRouter.get('/docks', requireExactRole('ADMIN'), async (_req, res, next) => {
   try {
     const [docks, capacities] = await Promise.all([
       prisma.dock.findMany({

@@ -33,7 +33,12 @@ Buka <http://localhost:5173>.
 
 ### Akun demo
 
-Password semuanya `Rahasia123`.
+Seed membuat satu password yang sama untuk semua akun. Password itu tidak ditulis di repositori:
+bila `SEED_PASSWORD` tidak diisi, seed membuat password acak sekali pakai dan mencetaknya di
+keluarannya, jadi salin dari output `npm run db:seed` (langkah 3 di atas). Menjalankan ulang seed
+membuat password baru.
+
+**Ganti password semua akun sebelum dipakai sungguhan.**
 
 | Peran | Email | Halaman awal |
 | :--- | :--- | :--- |

@@ -72,6 +72,15 @@ Mengisi data demo (opsional, **menghapus seluruh data yang ada**):
 docker compose -f docker-compose.prod.yml exec api npx tsx server/prisma/seed.ts
 ```
 
+Seed tidak memakai password yang ditulis di repositori. Tanpa konfigurasi tambahan ia membuat password acak untuk
+jalankan itu dan mencetaknya di keluarannya. Untuk memakai password sendiri (minimal 12 karakter),
+isi `SEED_PASSWORD` di `.env` atau kirim saat menjalankan perintah:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -e SEED_PASSWORD='<password-pilihan-anda>' api \
+  npx tsx server/prisma/seed.ts
+```
+
 Jangan jalankan seed di database produksi yang sudah berisi data nyata.
 
 ---
@@ -109,7 +118,10 @@ buka `https://gudang.example.com/scan` dari HP dan izinkan akses kamera.
 
 ## 6. Akun awal
 
-Seed membuat akun demo dengan password yang sama, `Rahasia123`:
+Seed membuat akun demo dengan satu password yang sama untuk semuanya. Password itu tidak ditulis di
+repositori: bila `SEED_PASSWORD` tidak diisi, seed membuat password acak sekali pakai untuk jalankan itu
+dan mencetaknya di keluarannya, jadi salin dari output perintah seed di bagian 4. Menjalankan ulang
+seed membuat password baru.
 
 | Peran | Email |
 | :--- | :--- |

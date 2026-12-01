@@ -6,9 +6,10 @@ import { loginCookie, resetDatabase, seedBase } from './helpers'
 
 /**
  * Angka perencanaan gudang — kapasitas per blok, jumlah blok per hari, sisa
- * kapasitas per slot — hanya milik staf. Aturan yang sama sudah dipakai pada
- * laporan customer; berkas ini memastikannya juga berlaku pada dua endpoint
- * yang dipakai layar booking.
+ * kapasitas per slot, dan jumlah dock aktif per aktivitas — hanya milik staf.
+ * Aturan yang sama sudah dipakai pada laporan customer; berkas ini memastikannya
+ * juga berlaku pada endpoint yang dipakai layar booking dan pada master data
+ * dock.
  */
 const app = createApp()
 
@@ -56,6 +57,44 @@ describe('pengaturan yang diterima customer', () => {
       UNLOADING: expect.any(Number),
     })
     expect(response.body.data.blocksPerDay).toBeGreaterThan(0)
+  })
+})
+
+describe('master data dock', () => {
+  /**
+   * Kapasitas per aktivitas = jumlah dock aktif per aktivitas, dan tiap baris
+   * `docks` memuat `allowedActivity` serta `currentStatus` — bahan yang sama
+   * untuk menghitungnya. Jadi yang harus ditutup adalah endpointnya, bukan
+   * hanya field `capacities`.
+   */
+  it('menolak customer membaca daftar dock beserta kapasitasnya', async () => {
+    const cookie = await loginCookie(app, 'customer1@test.local')
+
+    const response = await request(app).get('/api/master/docks').set('Cookie', cookie)
+
+    expect(response.status).toBe(403)
+    expect(JSON.stringify(response.body)).not.toContain('capacities')
+  })
+
+  it('menolak petugas gerbang yang bukan Admin', async () => {
+    const cookie = await loginCookie(app, 'gate@test.local')
+
+    const response = await request(app).get('/api/master/docks').set('Cookie', cookie)
+
+    expect(response.status).toBe(403)
+  })
+
+  it('Admin tetap menerima daftar dock dan kapasitasnya', async () => {
+    const cookie = await loginCookie(app, 'admin@test.local')
+
+    const response = await request(app).get('/api/master/docks').set('Cookie', cookie)
+
+    expect(response.status).toBe(200)
+    expect(Array.isArray(response.body.data.docks)).toBe(true)
+    expect(response.body.data.capacities).toEqual({
+      LOADING: expect.any(Number),
+      UNLOADING: expect.any(Number),
+    })
   })
 })
 

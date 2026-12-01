@@ -1,6 +1,7 @@
 import { readdir, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getSettings } from '../lib/settings'
+import { prisma } from '../lib/prisma'
 import {
   uploadedFileName,
   uploadsDir,
@@ -18,17 +19,30 @@ import {
 const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000
 
 /**
- * Menghapus berkas di folder unggahan yang tidak dirujuk pengaturan dan sudah
- * melewati tenggang. Hanya dua kolom URL yang menyimpan unggahan kita
- * (`loginCoverUrl`, `appLogoUrl`), jadi daftar rujukan selalu bisa dihitung
- * ulang dari baris pengaturan.
+ * Menghapus berkas di folder unggahan yang tidak dirujuk database dan sudah
+ * melewati tenggang.
+ *
+ * Folder yang sama menyimpan tiga jenis berkas: gambar panel halaman masuk,
+ * logo aplikasi, dan denah gudang. Dua yang pertama hidup di baris pengaturan,
+ * denah di `warehouses.map_image_url` — satu baris per gudang. Daftar rujukan
+ * harus memuat ketiganya: berkas yang lupa didaftarkan akan dianggap yatim dan
+ * dihapus, sementara URL-nya tetap disajikan ke tiket supir dan peta langsung.
  */
 export async function pruneOrphanUploads(now: Date = new Date()): Promise<string[]> {
-  const settings = await getSettings()
+  const [settings, maps] = await Promise.all([
+    getSettings(),
+    prisma.warehouse.findMany({
+      where: { mapImageUrl: { not: null } },
+      select: { mapImageUrl: true },
+    }),
+  ])
+
   const referenced = new Set(
-    [uploadedFileName(settings.loginCoverUrl), uploadedFileName(settings.appLogoUrl)].filter(
-      (name): name is string => name !== null
-    )
+    [
+      uploadedFileName(settings.loginCoverUrl),
+      uploadedFileName(settings.appLogoUrl),
+      ...maps.map((warehouse) => uploadedFileName(warehouse.mapImageUrl)),
+    ].filter((name): name is string => name !== null)
   )
 
   let entries

@@ -10,7 +10,13 @@
 const { io } = require('socket.io-client')
 
 const BASE = process.argv[2] ?? 'http://localhost:4000'
-const PASSWORD = 'Rahasia123'
+const PASSWORD = process.env.SEED_PASSWORD
+if (!PASSWORD) {
+  console.error(
+    'SEED_PASSWORD wajib diisi: pakai password yang dicetak seed, atau nilai SEED_PASSWORD saat seed dijalankan.'
+  )
+  process.exit(1)
+}
 
 async function login(email) {
   const res = await fetch(`${BASE}/api/auth/login`, {

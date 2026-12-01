@@ -1,3 +1,5 @@
+import path from 'node:path'
+import dotenv from 'dotenv'
 import { PrismaClient, type ActivityType } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 import { randomBytes } from 'node:crypto'
@@ -8,11 +10,44 @@ import timezone from 'dayjs/plugin/timezone'
 dayjs.extend(utc)
 dayjs.extend(timezone)
 
+// `.env` di root repo, sama seperti server/src/config/env.ts: cari dari cwd lalu satu
+// level di atasnya supaya perintah jalan dari root maupun dari server/. Tanpa ini
+// SEED_PASSWORD yang ditulis di .env akan diam-diam diabaikan.
+for (const candidate of [
+  process.env.ENV_FILE,
+  path.resolve(process.cwd(), '.env'),
+  path.resolve(process.cwd(), '..', '.env'),
+]) {
+  if (!candidate) continue
+  const result = dotenv.config({ path: candidate, quiet: true })
+  if (!result.error) break
+}
+
 const prisma = new PrismaClient()
 const TZ = 'Asia/Jakarta'
 
-const PASSWORD = 'Rahasia123'
+// Password demo tidak lagi ditulis di repo. Nilainya diambil dari SEED_PASSWORD
+// bila diisi; kalau tidak, seed membuat password acak sekali pakai per jalankan
+// dan mencetaknya satu kali di akhir keluaran. Tidak ada nilai tetap yang bisa
+// dibaca dari repositori, jadi tidak ada kredensial default yang berlaku terus.
+const SEED_PASSWORD_ENV = 'SEED_PASSWORD'
+const MIN_SEED_PASSWORD_LENGTH = 12
 let hash = ''
+
+function resolveSeedPassword(): { password: string; generated: boolean } {
+  const fromEnv = process.env[SEED_PASSWORD_ENV]?.trim()
+  if (fromEnv) {
+    if (fromEnv.length < MIN_SEED_PASSWORD_LENGTH) {
+      throw new Error(
+        `${SEED_PASSWORD_ENV} minimal ${MIN_SEED_PASSWORD_LENGTH} karakter. ` +
+          'Kosongkan variabel ini agar seed membuat password acak.'
+      )
+    }
+    return { password: fromEnv, generated: false }
+  }
+  // 12 byte acak -> 16 karakter base64url.
+  return { password: randomBytes(12).toString('base64url'), generated: true }
+}
 
 function instant(dateISO: string, minute: number): Date {
   return dayjs.tz(`${dateISO}T00:00:00`, TZ).add(minute, 'minute').toDate()
@@ -31,8 +66,17 @@ const tomorrow = dayjs().tz(TZ).add(1, 'day').format('YYYY-MM-DD')
 const yesterday = dayjs().tz(TZ).subtract(1, 'day').format('YYYY-MM-DD')
 
 async function main() {
-  hash = await bcrypt.hash(PASSWORD, 10)
+  const { password, generated } = resolveSeedPassword()
+  hash = await bcrypt.hash(password, 10)
   console.log(`[seed] hari operasional: ${today}`)
+  // Dicetak sebelum penghapusan data: bila seed gagal di tengah, password akun yang
+  // sudah terlanjur dibuat tetap diketahui dan tidak perlu seed destruktif ulang.
+  console.log(`[seed] password akun demo: ${password}`)
+  if (process.env.NODE_ENV === 'production') {
+    console.warn(
+      '[seed] NODE_ENV=production: seed menghapus seluruh data. Pastikan ini bukan database berisi data nyata.'
+    )
+  }
 
   await prisma.auditLog.deleteMany()
   await prisma.bookingTimeLog.deleteMany()
@@ -495,11 +539,19 @@ async function main() {
   }
 
   console.log('\n[seed] selesai. Akun demo (password sama untuk semua):')
-  console.log(`  Admin      admin@tsb.test      / ${PASSWORD}`)
-  console.log(`  Customer   customer@tsb.test   / ${PASSWORD}`)
-  console.log(`  Customer   customer2@tsb.test  / ${PASSWORD}`)
-  console.log(`  Security   gate@tsb.test       / ${PASSWORD}`)
-  console.log(`  Checker    checker@tsb.test    / ${PASSWORD}`)
+  console.log(`  Admin      admin@tsb.test      / ${password}`)
+  console.log(`  Customer   customer@tsb.test   / ${password}`)
+  console.log(`  Customer   customer2@tsb.test  / ${password}`)
+  console.log(`  Security   gate@tsb.test       / ${password}`)
+  console.log(`  Security   gate2@tsb.test      / ${password}`)
+  console.log(`  Checker    checker@tsb.test    / ${password}`)
+  console.log(`  Checker    checker2@tsb.test   / ${password}`)
+  if (generated) {
+    console.log(
+      '\n[seed] Password di atas dibuat acak untuk jalankan ini dan tidak disimpan di mana pun.' +
+        '\n       Salin sekarang; jalankan ulang seed akan membuat password baru.'
+    )
+  }
   console.log(`\n[seed] admin id=${admin.id}`)
 }
 
