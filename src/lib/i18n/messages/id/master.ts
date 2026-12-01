@@ -67,6 +67,7 @@ export const master = {
   'master.mapEditor.zoomOut': 'Perkecil',
   'master.mapEditor.zoomReset': 'Ukuran asli',
   'master.mapEditor.zoomLevel': 'Zoom {percent}%',
+  'master.mapEditor.zoomHint': 'Gulir mouse di atas denah untuk memperbesar',
   'master.mapEditor.selectDockFirst': 'Pilih dock dulu untuk menaruhnya.',
   'master.mapUploaded': 'Denah tersimpan',
   'master.tabDocks': 'Dock',

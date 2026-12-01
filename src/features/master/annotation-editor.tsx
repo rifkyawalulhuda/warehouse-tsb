@@ -473,6 +473,9 @@ export function MapToolbar({
             <Maximize2 />
           </Button>
         </div>
+        <p className='text-xs text-muted-foreground'>
+          {t('master.mapEditor.zoomHint')}
+        </p>
       </div>
 
       <div className='flex flex-wrap gap-1 border-t pt-3'>

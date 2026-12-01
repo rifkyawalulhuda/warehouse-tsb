@@ -291,4 +291,94 @@ describe('WarehouseMapSection', () => {
     // ...tapi tidak menggambar huruf apa pun.
     expect(hit.textContent).toBe('')
   })
+
+  /**
+   * Roda mouse memperbesar/memperkecil denah.
+   *
+   * Tanpa ini, memperbesar hanya bisa lewat tombol, dan Admin yang sedang
+   * memeriksa satu sudut denah harus memindahkan tangan ke tombol lalu
+   * menyeret pandangan kembali ke tempat yang tadi.
+   *
+   * Ukuran bingkai diisi manual karena di lingkungan tes gambar denah tidak
+   * pernah termuat, sehingga bingkainya setinggi nol dan handler menolak
+   * bekerja — persis seperti kanvas yang belum selesai ditata di peramban.
+   */
+  function laidOut(canvas: HTMLElement) {
+    canvas.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        width: 800,
+        height: 600,
+        right: 800,
+        bottom: 600,
+        toJSON: () => ({}),
+      }) as DOMRect
+  }
+
+  it('roda mouse memperbesar denah tanpa perlu menahan Ctrl', async () => {
+    const screen = await render(
+      <WarehouseMapSection warehouses={warehouses} map={makeMap()} />
+    )
+    const canvas = screen.getByTestId('map-canvas').element() as HTMLElement
+    laidOut(canvas)
+    expect(canvas.dataset.zoom).toBe('1')
+
+    canvas.dispatchEvent(
+      new WheelEvent('wheel', {
+        deltaY: -100,
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+
+    // Peristiwa roda bukan dari `userEvent`, jadi React menjadwalkan render di
+    // microtask berikutnya. `waitFor` menunggu sampai atributnya benar-benar
+    // berubah; jeda tetap satu putaran ternyata tidak cukup di React 19.
+    await vi.waitFor(() => expect(canvas.dataset.zoom).toBe('1.25'))
+  })
+
+  /**
+   * Di batas zoom, gulir harus diteruskan ke halaman.
+   *
+   * Kalau tidak, Admin yang ingin menggulir melewati denah terjebak di atasnya:
+   * roda diputar, denah tidak berubah (sudah paling kecil), dan halaman tidak
+   * bergerak — terlihat seperti halaman yang rusak.
+   */
+  it('gulir ke bawah di zoom minimum tidak mengunci halaman', async () => {
+    const screen = await render(
+      <WarehouseMapSection warehouses={warehouses} map={makeMap()} />
+    )
+    const canvas = screen.getByTestId('map-canvas').element() as HTMLElement
+    laidOut(canvas)
+
+    const event = new WheelEvent('wheel', {
+      deltaY: 100,
+      bubbles: true,
+      cancelable: true,
+    })
+    canvas.dispatchEvent(event)
+
+    expect(canvas.dataset.zoom).toBe('1')
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('gulir yang benar-benar memperbesar tidak ikut menggulir halaman', async () => {
+    const screen = await render(
+      <WarehouseMapSection warehouses={warehouses} map={makeMap()} />
+    )
+    const canvas = screen.getByTestId('map-canvas').element() as HTMLElement
+    laidOut(canvas)
+
+    const event = new WheelEvent('wheel', {
+      deltaY: -100,
+      bubbles: true,
+      cancelable: true,
+    })
+    canvas.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+  })
 })

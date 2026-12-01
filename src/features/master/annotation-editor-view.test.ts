@@ -4,9 +4,10 @@ import {
   MIN_ZOOM,
   ZOOM_STEP,
   clampPan,
+  zoomAt,
+  zoomAtPoint,
   zoomIn,
   zoomOut,
-  zoomAt,
   type Pan,
 } from './annotation-editor-view'
 
@@ -70,5 +71,45 @@ describe('zoomAt', () => {
     const next: Pan = zoomAt({ x: 0.9, y: 0.9 }, 1, 3)
     expect(next.x).toBeLessThanOrEqual(0)
     expect(next.x).toBeGreaterThanOrEqual(1 - 3)
+  })
+})
+
+/**
+ * Zoom yang berpusat pada kursor.
+ *
+ * Tombol perbesar selalu berpusat di tengah bingkai, dan itu benar untuk
+ * tombol: Admin tidak menunjuk apa pun saat menekannya. Roda mouse berbeda —
+ * Admin menunjuk persis bagian denah yang ingin ia periksa. Kalau zoom
+ * berpusat di tengah, bagian itu bergeser menjauh dari kursor dan harus
+ * dicari ulang setiap kali roda diputar.
+ */
+describe('zoomAtPoint', () => {
+  it('menjaga titik di bawah kursor tetap di bawah kursor', () => {
+    // Kursor di 3/4 lebar bingkai, belum digeser, zoom 1 -> 2.
+    const next = zoomAtPoint({ x: 0, y: 0 }, 1, 2, 0.75, 0.75)
+    // Isi yang sama harus tetap berada di 3/4 bingkai: (0.75 - pan) / 2.
+    expect((0.75 - next.x) / 2).toBeCloseTo(0.75)
+    expect((0.75 - next.y) / 2).toBeCloseTo(0.75)
+  })
+
+  it('sama dengan zoomAt bila kursor berada di tengah', () => {
+    expect(zoomAtPoint({ x: -0.3, y: -0.2 }, 2, 3, 0.5, 0.5)).toEqual(
+      zoomAt({ x: -0.3, y: -0.2 }, 2, 3)
+    )
+  })
+
+  it('menjepit hasilnya supaya tidak ada latar kosong yang terlihat', () => {
+    // Memperkecil dengan kursor di tepi kanan mendorong geseran ke arah
+    // positif, yang akan memperlihatkan latar di kiri bingkai.
+    const next = zoomAtPoint({ x: -1, y: -1 }, 2, 1.5, 0.9, 0.9)
+    expect(next.x).toBeLessThanOrEqual(0)
+    expect(next.x).toBeGreaterThanOrEqual(1 - 1.5)
+  })
+
+  it('tidak bergeser saat zoom tidak berubah', () => {
+    expect(zoomAtPoint({ x: -0.4, y: -0.6 }, 2, 2, 0.2, 0.8)).toEqual({
+      x: -0.4,
+      y: -0.6,
+    })
   })
 })

@@ -66,6 +66,7 @@ import {
 import {
   clampPan,
   zoomAt,
+  zoomAtPoint,
   zoomIn,
   zoomOut,
   type EditorTool,
@@ -113,6 +114,7 @@ export function WarehouseMapSection({
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState<Pan>({ x: 0, y: 0 })
   const drag = useRef<{ x: number; y: number; pan: Pan } | null>(null)
+  const frameRef = useRef<HTMLDivElement | null>(null)
 
   // Riwayat direset hanya saat gudang atau gambarnya berganti — bukan pada
   // setiap refetch. Kalau direset pada setiap refetch, Admin yang sedang
@@ -196,6 +198,45 @@ export function WarehouseMapSection({
     setPan((current) => zoomAt(current, zoom, next))
     setZoom(next)
   }
+
+  /**
+   * Zoom dengan roda mouse.
+   *
+   * Roda mouse langsung memperbesar/memperkecil di titik yang ditunjuk, seperti
+   * peta pada umumnya. `passive: false` wajib supaya `preventDefault` benar-benar
+   * menghentikan gulir halaman; pendengar dipasang manual karena React
+   * mendaftarkan `wheel` sebagai pendengar pasif, sehingga `preventDefault`
+   * diabaikan dan halaman ikut tergulir.
+   *
+   * Gulir hanya ditahan bila zoom BENAR-BENAR berubah. Di batas atas dan bawah
+   * gulir diteruskan ke halaman — kalau tidak, Admin yang ingin melewati denah
+   * terjebak di atasnya tanpa tanda apa pun.
+   */
+  useEffect(() => {
+    const frame = frameRef.current
+    if (!frame) return
+
+    function onWheel(event: WheelEvent) {
+      const rect = frame!.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) return
+
+      // Menggulir ke bawah (deltaY positif) memperkecil, seperti peta lain.
+      const next = event.deltaY < 0 ? zoomIn(zoom) : zoomOut(zoom)
+      if (next === zoom) return
+
+      event.preventDefault()
+      const px = (event.clientX - rect.left) / rect.width
+      const py = (event.clientY - rect.top) / rect.height
+      setPan((current) => zoomAtPoint(current, zoom, next, px, py))
+      setZoom(next)
+    }
+
+    frame.addEventListener('wheel', onWheel, { passive: false })
+    return () => frame.removeEventListener('wheel', onWheel)
+    // `mapImageUrl` ikut jadi dependensi karena kanvas baru ada SETELAH denah
+    // termuat; tanpa itu effect pertama berjalan saat ref masih null dan roda
+    // mouse tidak pernah terpasang.
+  }, [zoom, map?.mapImageUrl])
 
   function beginPan(event: React.PointerEvent<HTMLDivElement>) {
     // Geser pandangan hanya saat diperbesar, dan hanya dengan tombol tengah
@@ -388,8 +429,10 @@ export function WarehouseMapSection({
             </div>
 
             <div
+              ref={frameRef}
               data-testid='map-canvas'
               data-map-frame
+              data-zoom={zoom}
               className={`relative w-full overflow-hidden rounded-lg border bg-muted/30 ${
                 tool === 'select' ? 'cursor-default' : 'cursor-crosshair'
               }`}

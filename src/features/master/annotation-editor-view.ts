@@ -64,11 +64,40 @@ export function zoomOut(zoom: number): number {
  * setiap kali menekan tombol perbesar.
  */
 export function zoomAt(pan: Pan, fromZoom: number, toZoom: number): Pan {
+  return zoomAtPoint(pan, fromZoom, toZoom, 0.5, 0.5)
+}
+
+/**
+ * Zoom yang berpusat pada satu titik bingkai, dalam pecahan lebar dan tinggi.
+ *
+ * Dipakai roda mouse: Admin menunjuk bagian denah yang ingin diperiksa, jadi
+ * bagian itu harus tetap di bawah kursornya. Kalau zoom berpusat di tengah
+ * bingkai, area yang ditunjuk bergeser menjauh setiap kali roda diputar.
+ *
+ * Isi yang berada di bawah titik (px, py) sebelum zoom adalah
+ * `(px - pan) / fromZoom`; setelah zoom ia harus kembali ke px, sehingga
+ * `pan' = px - ((px - pan) / fromZoom) * toZoom`.
+ *
+ * Titiknya menerima pecahan (0.5 = tengah), bukan piksel, supaya fungsi ini
+ * tidak perlu tahu ukuran bingkai — sama seperti `pan` sendiri.
+ */
+export function zoomAtPoint(
+  pan: Pan,
+  fromZoom: number,
+  toZoom: number,
+  px: number,
+  py: number
+): Pan {
   if (fromZoom <= 0) return { x: 0, y: 0 }
-  const centerX = (0.5 - pan.x) / fromZoom
-  const centerY = (0.5 - pan.y) / fromZoom
+  // Zoom yang sama berarti pandangan tidak boleh bergerak sama sekali; rumus
+  // di bawah akan mengembalikan nilai yang benar secara matematis, tapi
+  // menghindari pembulatan membuatnya persis sama.
+  if (fromZoom === toZoom) return pan
   return clampPan(
-    { x: 0.5 - centerX * toZoom, y: 0.5 - centerY * toZoom },
+    {
+      x: px - ((px - pan.x) / fromZoom) * toZoom,
+      y: py - ((py - pan.y) / fromZoom) * toZoom,
+    },
     toZoom
   )
 }

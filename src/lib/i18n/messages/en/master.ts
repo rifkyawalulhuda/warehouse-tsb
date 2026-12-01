@@ -66,6 +66,7 @@ export const master = {
   'master.mapEditor.zoomOut': 'Zoom out',
   'master.mapEditor.zoomReset': 'Actual size',
   'master.mapEditor.zoomLevel': 'Zoom {percent}%',
+  'master.mapEditor.zoomHint': 'Scroll over the map to zoom',
   'master.mapEditor.selectDockFirst': 'Pick a dock first to place it.',
   'master.mapEditor.saved': 'Map saved',
   'master.mapUploaded': 'Map saved',
