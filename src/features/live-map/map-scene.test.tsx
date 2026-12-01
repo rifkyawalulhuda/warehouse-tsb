@@ -69,6 +69,22 @@ describe('MapScene', () => {
     expect(layer.className).toContain('pointer-events-none')
   })
 
+  /**
+   * `cqw` tanpa container terdekat diukur terhadap VIEWPORT, bukan denah.
+   * Denah yang menyusut di ponsel lalu tetap memakai teks seukuran layar
+   * lebar, sehingga label menutupi peta. Yang diuji adalah syaratnya, bukan
+   * angkanya: lapisan ini harus menjadi container query untuk dirinya sendiri,
+   * karena layar pemakainya berbeda-beda dan satu di antaranya (editor Admin)
+   * dulu tidak menyediakan container.
+   */
+  it('menjadi container query untuk ukuran teksnya sendiri', async () => {
+    const screen = await render(<MapScene annotations={[label]} />)
+    const layer = screen.container.querySelector(
+      '[data-map-scene]'
+    ) as HTMLElement
+    expect(getComputedStyle(layer).containerType).toBe('inline-size')
+  })
+
   it('memakai warna bawaan jenis zona bila Admin belum memilih', async () => {
     const screen = await render(<MapScene annotations={[zone]} />)
     const element = screen.container.querySelector(

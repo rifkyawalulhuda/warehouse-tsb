@@ -18,8 +18,15 @@ import {
  * lain tidak, dan tidak ada yang menyadarinya sampai supir berdiri di gudang
  * yang salah.
  *
- * Wadah induk WAJIB memakai `container-type: inline-size` supaya ukuran teks
- * berbasis `cqw` mengikuti lebar denah, bukan lebar jendela.
+ * Wadah ini SENGAJA menjadi container query sendiri (`container-type:
+ * inline-size`), bukan mengandalkan induknya. Ukuran teks memakai `cqw`, dan
+ * `cqw` tanpa container terdekat jatuh ke ukuran VIEWPORT — bukan ke lebar
+ * denah. Akibatnya label tidak menyusut saat denah sempit dan tidak membesar
+ * saat denah lebar, persis kebalikan dari yang dimaksud. Itu pernah terjadi
+ * di editor Admin: dua layar lain punya class container, editor tidak.
+ * Karena `container-type: inline-size` juga menetapkan layout containment,
+ * lapisan ini menjadi containing block bagi anak-anaknya yang absolute —
+ * tidak masalah, karena ia sendiri `absolute inset-0` tepat di atas gambar.
  *
  * Seluruh lapisan ini `pointer-events-none`: anotasi adalah keterangan, bukan
  * sasaran klik. Penanda dock dirender sebagai saudara, bukan anak, karena
@@ -30,7 +37,11 @@ export function MapScene({ annotations }: { annotations: MapAnnotation[] }) {
   if (annotations.length === 0) return null
 
   return (
-    <div data-map-scene className='pointer-events-none absolute inset-0'>
+    <div
+      data-map-scene
+      className='pointer-events-none absolute inset-0'
+      style={{ containerType: 'inline-size' }}
+    >
       {annotations.map((annotation) =>
         annotation.type === 'zone' ? (
           <ZoneShape key={annotation.id} zone={annotation} />

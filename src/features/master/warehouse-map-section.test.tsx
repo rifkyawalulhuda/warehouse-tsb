@@ -226,4 +226,38 @@ describe('WarehouseMapSection', () => {
     const saved = onSaveAnnotations.mock.calls[0]![0] as MapAnnotation[]
     expect(saved[0]).toMatchObject({ type: 'zone', color: 'red' })
   })
+
+  /**
+   * Ukuran teks denah memakai `cqw`, yang hanya berarti bila ada wadah
+   * `container-type: inline-size` di atasnya. Tanpa wadah, `cqw` jatuh ke
+   * ukuran viewport: teks tidak menyusut saat kolom kanvas sempit, sehingga
+   * label menutupi denah di layar kecil dan tampak kecil di layar lebar.
+   *
+   * Yang diuji adalah perilakunya, bukan CSS-nya: lebar denah dua kali lipat
+   * harus membuat teks lebih besar.
+   */
+  it('ukuran teks mengikuti lebar denah, bukan lebar jendela', async () => {
+    const withLabel = makeMap({
+      annotations: [
+        { type: 'text', id: 't1', x: 0.5, y: 0.5, text: 'Pintu', size: 'md' },
+      ],
+    })
+
+    async function fontSizeAt(width: number) {
+      const screen = await render(
+        <div style={{ width }}>
+          <WarehouseMapSection warehouses={warehouses} map={withLabel} />
+        </div>
+      )
+      const element = screen.container.querySelector(
+        '[data-map-label]'
+      ) as HTMLElement
+      return Number.parseFloat(getComputedStyle(element).fontSize)
+    }
+
+    const narrow = await fontSizeAt(700)
+    const wide = await fontSizeAt(1400)
+
+    expect(wide).toBeGreaterThan(narrow)
+  })
 })
