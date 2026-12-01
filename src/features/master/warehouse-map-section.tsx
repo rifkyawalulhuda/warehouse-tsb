@@ -288,8 +288,21 @@ export function WarehouseMapSection({
             <AnnotationToolbar
               annotations={annotations}
               selectedId={selectedAnnotationId}
-              onAddZone={(kind: ZoneKind) => apply(addZone(annotations, kind))}
-              onAddLabel={(text: string) => apply(addLabel(annotations, text))}
+              onAddZone={(kind: ZoneKind) => {
+                const next = addZone(annotations, kind)
+                apply(next)
+                // Zona baru langsung terpilih: kalau tidak, Admin harus
+                // menemukan kotaknya di denah dulu sebelum bisa mengubah
+                // jenis atau warnanya, dan pada denah padat tidak jelas
+                // kotak mana yang baru muncul.
+                setSelectedAnnotationId(next[next.length - 1]?.id ?? null)
+              }}
+              onAddLabel={(text: string) => {
+                const next = addLabel(annotations, text)
+                if (next.length === annotations.length) return
+                apply(next)
+                setSelectedAnnotationId(next[next.length - 1]?.id ?? null)
+              }}
               onDelete={() => {
                 if (!selectedAnnotationId) return
                 apply(removeAnnotation(annotations, selectedAnnotationId))

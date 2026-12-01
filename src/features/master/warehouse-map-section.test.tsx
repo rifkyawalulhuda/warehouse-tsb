@@ -146,4 +146,21 @@ describe('WarehouseMapSection', () => {
     const save = screen.getByRole('button', { name: 'Simpan denah' })
     expect(save.element().hasAttribute('disabled')).toBe(true)
   })
+
+  it('menyimpan warna yang dipilih Admin untuk zona', async () => {
+    const onSaveAnnotations = vi.fn()
+    const screen = await render(
+      <WarehouseMapSection
+        warehouses={warehouses}
+        map={makeMap()}
+        onSaveAnnotations={onSaveAnnotations}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Tambah zona' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Merah' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan denah' }))
+
+    const saved = onSaveAnnotations.mock.calls[0]![0] as MapAnnotation[]
+    expect(saved[0]).toMatchObject({ type: 'zone', color: 'red' })
+  })
 })
