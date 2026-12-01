@@ -391,6 +391,79 @@ export type WarehouseMapEditor = {
   }[]
 }
 
+/**
+ * Status hidup satu dock di peta.
+ *
+ * `state` dihitung server dari booking yang menempatinya, bukan dari cache
+ * `docks.current_status` — cache itu dipelihara manual di empat tempat dan
+ * peta yang menunjuk dock kosong lebih buruk daripada tidak ada peta.
+ * `maintenance` berdiri sendiri karena operator bisa menandai perawatan pada
+ * dock yang truknya masih dilayani; memilih salah satu akan menyembunyikan
+ * fakta yang lain.
+ */
+export type MapDockState = 'AVAILABLE' | 'OCCUPIED' | 'MAINTENANCE'
+
+/** Denah untuk Admin dan Checker: semua detail truk yang sedang dilayani. */
+export type OpsMapDock = {
+  id: number
+  dockCode: string
+  areaName: string | null
+  allowedActivity: DockActivity
+  x: number | null
+  y: number | null
+  state: MapDockState
+  maintenance: boolean
+  booking: {
+    id: string
+    bookingCode: string
+    licensePlate: string | null
+    driverName: string | null
+    driverPhone: string | null
+    activityType: ActivityType
+    status: BookingStatus
+    customerName: string
+    truckName: string
+    startTime: string
+    endTime: string
+    dockAssignedAt: string | null
+    processStartedAt: string | null
+  } | null
+}
+
+export type OpsMap = {
+  warehouse: { id: number; name: string }
+  mapImageUrl: string | null
+  mapPointsStale: boolean
+  docks: OpsMapDock[]
+}
+
+/**
+ * Denah untuk Customer.
+ *
+ * Bentuknya sengaja dibangun terpisah dari `OpsMap`, bukan disaring darinya:
+ * menyaring berarti satu field baru di payload staf otomatis bocor ke sini.
+ * Dock milik customer lain hanya membawa status, tanpa plat, supir, atau
+ * perusahaan — itu data pesaingnya, bukan informasi operasional.
+ */
+export type CustomerMapDock = {
+  dockCode: string
+  areaName: string | null
+  x: number | null
+  y: number | null
+  state: MapDockState
+  maintenance: boolean
+  mine: boolean
+  bookingCode: string | null
+  activityType: ActivityType | null
+  status: BookingStatus | null
+}
+
+export type CustomerMap = {
+  warehouse: { id: number; name: string }
+  mapImageUrl: string | null
+  docks: CustomerMapDock[]
+}
+
 export type ReportRow = {
   bookingCode: string
   bookingDate: string

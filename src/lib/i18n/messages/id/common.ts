@@ -188,6 +188,8 @@ export const common = {
   'nav.checkerScan': 'Scan Checker',
   'nav.todayQueue': 'Antrean Hari Ini',
   'nav.dockBoard': 'Papan Dock',
+  'nav.liveMap': 'Denah Langsung',
+  'nav.warehouseMap': 'Denah Gudang',
   'nav.other': 'Lainnya',
   'nav.dashboard': 'Dashboard',
   'nav.management': 'Manajemen',

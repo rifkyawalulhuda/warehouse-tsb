@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/stores/auth-store'
 import { closeSocket, connectSocketAs, getSocket } from '@/lib/socket'
+import { queryKeysForEvent } from './realtime-keys'
 
 /**
  * Mendengarkan perubahan dari server lalu menyegarkan query yang relevan.
@@ -13,6 +14,9 @@ import { closeSocket, connectSocketAs, getSocket } from '@/lib/socket'
  * menyambung setiap kali hook dipasang, dan karena hampir setiap halaman
  * memakainya, pindah menu berulang kali menjatuhkan koneksi dan kehilangan
  * event di sela-selanya.
+ *
+ * Kunci query per peristiwa ada di `realtime-keys.ts`, bukan di sini, supaya
+ * tabelnya bisa diuji tanpa memasang socket.
  */
 export function useRealtimeSync(enabled = true) {
   const queryClient = useQueryClient()
@@ -30,31 +34,18 @@ export function useRealtimeSync(enabled = true) {
     connectSocketAs(userId)
     const socket = getSocket()
 
-    const onBooking = () => {
-      // Perubahan booking hanya menyentuh jadwal dan layar operasional. Laporan,
-      // master, dan tiket tidak ikut disegarkan: dulu satu scan memicu enam
-      // keluarga query di SETIAP tab staf, dan sebagian besarnya tidak berubah.
-      void queryClient.invalidateQueries({ queryKey: ['bookings'] })
-      void queryClient.invalidateQueries({ queryKey: ['ops'] })
-      void queryClient.invalidateQueries({ queryKey: ['approvals'] })
+    const refresh = (keys: readonly (readonly string[])[]) => {
+      for (const queryKey of keys) {
+        void queryClient.invalidateQueries({ queryKey })
+      }
     }
 
-    const onDock = () => {
-      void queryClient.invalidateQueries({ queryKey: ['ops'] })
-      void queryClient.invalidateQueries({ queryKey: ['master'] })
-    }
-
+    const onBooking = () => refresh(queryKeysForEvent('booking.updated'))
+    const onDock = () => refresh(queryKeysForEvent('dock.updated'))
     // Ping global tanpa isi untuk klien yang tidak punya room sendiri (mis.
     // "Jadwal Saya"): cukup daftar booking, bukan seluruh aplikasi.
-    const onQueue = () => {
-      void queryClient.invalidateQueries({ queryKey: ['bookings'] })
-      void queryClient.invalidateQueries({ queryKey: ['approvals'] })
-    }
-
-    const onConnect = () => {
-      void queryClient.invalidateQueries({ queryKey: ['bookings'] })
-      void queryClient.invalidateQueries({ queryKey: ['ops'] })
-    }
+    const onQueue = () => refresh(queryKeysForEvent('queue.updated'))
+    const onConnect = () => refresh(queryKeysForEvent('connect'))
 
     socket.on('booking.updated', onBooking)
     socket.on('dock.updated', onDock)

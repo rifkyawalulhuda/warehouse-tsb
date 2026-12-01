@@ -5,6 +5,7 @@ import {
   History,
   LayoutDashboard,
   ListChecks,
+  Map as MapIcon,
   QrCode,
   ScanLine,
   Settings,
@@ -32,6 +33,7 @@ const customerNav: NavGroupDefinition[] = [
     items: [
       { titleKey: 'nav.myBookings', url: '/bookings', icon: CalendarClock },
       { titleKey: 'nav.newBooking', url: '/bookings/new', icon: ClipboardList },
+      { titleKey: 'nav.warehouseMap', url: '/warehouse-map', icon: MapIcon },
       { titleKey: 'nav.reports', url: '/reports/customer', icon: BarChart3 },
     ],
   },
@@ -47,6 +49,12 @@ const gateNav: NavGroupDefinition[] = [
   },
 ]
 
+/**
+ * Checker tidak mendapat menu Denah Langsung: Papan Dock sudah memberi tahu
+ * hal yang sama (dock mana yang perlu dimulai, mana yang sedang diproses) dan
+ * menambah tampilan kedua dari state yang sama berarti dua layar yang bisa
+ * berbeda pendapat tentang satu truk.
+ */
 const checkerNav: NavGroupDefinition[] = [
   {
     titleKey: 'nav.operations',
@@ -70,6 +78,7 @@ const adminNav: NavGroupDefinition[] = [
       { titleKey: 'nav.dashboard', url: '/dashboard', icon: LayoutDashboard },
       { titleKey: 'nav.todayQueue', url: '/queue', icon: ListChecks },
       { titleKey: 'nav.dockBoard', url: '/dock', icon: Truck },
+      { titleKey: 'nav.liveMap', url: '/map', icon: MapIcon },
       { titleKey: 'nav.checkerScan', url: '/checker/scan', icon: QrCode },
       { titleKey: 'nav.scanGate', url: '/scan', icon: ScanLine },
       { titleKey: 'nav.gateHistory', url: '/history', icon: History },
@@ -102,9 +111,7 @@ function navDefinitionsForRole(role: Role | null): NavGroupDefinition[] {
   }
 }
 
-/**
- * Daftar menu tanpa data pengguna. Dipakai lembar menu ponsel dan pengujian.
- */
+/** Daftar menu tanpa data pengguna. Dipakai lembar menu ponsel dan pengujian. */
 export function navGroupsForRole(role: Role | null): NavGroup[] {
   const locale = getLocale()
   return navDefinitionsForRole(role).map((group) => ({
@@ -121,7 +128,7 @@ export function navGroupsForRole(role: Role | null): NavGroup[] {
  * Menu sidebar untuk satu peran.
  *
  * `pendingApprovals` menandai menu Antrean Hari Ini, karena antrean
- * persetujuan hidup sebagai tab di dalam layar itu — bukan menu tersendiri.
+ * persetujuan hidup sebagai tab di dalam layar itu - bukan menu tersendiri.
  * Penandanya sengaja hanya isyarat: tujuan menu tidak diubah, jadi Checker
  * tetap mendarat di tab Antrean seperti biasa.
  *
@@ -134,7 +141,6 @@ export function buildSidebarData(
   options: { pendingApprovals?: number } = {}
 ): SidebarData {
   const pending = options.pendingApprovals ?? 0
-
   return {
     user: { ...user, avatar: '' },
     teams: [],

@@ -190,6 +190,8 @@ export const common: Record<keyof typeof idCommon, string> = {
   'nav.checkerScan': 'Checker Scan',
   'nav.todayQueue': "Today's Queue",
   'nav.dockBoard': 'Dock Board',
+  'nav.liveMap': 'Live Map',
+  'nav.warehouseMap': 'Warehouse Map',
   'nav.other': 'Other',
   'nav.dashboard': 'Dashboard',
   'nav.management': 'Management',

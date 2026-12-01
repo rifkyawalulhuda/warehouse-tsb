@@ -33,10 +33,25 @@ describe('menu samping per peran', () => {
     expect(links('CUSTOMER')).toEqual([
       '/bookings',
       '/bookings/new',
+      '/warehouse-map',
       '/reports/customer',
     ])
     expect(links('CHECKER')).toContain('/reports')
     expect(links('CHECKER')).not.toContain('/reports/customer')
+  })
+
+  it('memberi admin Denah Langsung, dan tidak memberikannya ke checker', () => {
+    // Checker sudah punya Papan Dock untuk pertanyaan yang sama; dua layar dari
+    // satu state berarti dua tempat yang bisa berbeda pendapat tentang satu truk.
+    expect(links('ADMIN')).toContain('/map')
+    expect(links('CHECKER')).not.toContain('/map')
+    expect(links('GATE_OFFICER')).not.toContain('/map')
+    expect(links('CUSTOMER')).not.toContain('/map')
+  })
+
+  it('memberi customer denah gudangnya, bukan denah operasional', () => {
+    expect(links('CUSTOMER')).toContain('/warehouse-map')
+    expect(links('ADMIN')).not.toContain('/warehouse-map')
   })
 
   it('meneruskan nama perusahaan ke kartu pengguna di kaki sidebar', () => {

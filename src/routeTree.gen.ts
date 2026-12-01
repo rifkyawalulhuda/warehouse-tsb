@@ -21,12 +21,14 @@ import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDockRouteImport } from './routes/_authenticated/dock'
 import { Route as AuthenticatedHistoryRouteImport } from './routes/_authenticated/history'
+import { Route as AuthenticatedMapRouteImport } from './routes/_authenticated/map'
 import { Route as AuthenticatedMasterRouteImport } from './routes/_authenticated/master'
 import { Route as AuthenticatedQueueRouteImport } from './routes/_authenticated/queue'
 import { Route as AuthenticatedReportsRouteRouteImport } from './routes/_authenticated/reports/route'
 import { Route as AuthenticatedScanRouteImport } from './routes/_authenticated/scan'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
+import { Route as AuthenticatedWarehouseMapRouteImport } from './routes/_authenticated/warehouse-map'
 import { Route as TTokenRouteImport } from './routes/t/$token'
 import { Route as AuthenticatedBookingsIndexRouteImport } from './routes/_authenticated/bookings/index'
 import { Route as AuthenticatedBookingsBookingIdRouteImport } from './routes/_authenticated/bookings/$bookingId'
@@ -95,6 +97,11 @@ const AuthenticatedHistoryRoute = AuthenticatedHistoryRouteImport.update({
   path: '/history',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedMapRoute = AuthenticatedMapRouteImport.update({
+  id: '/map',
+  path: '/map',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMasterRoute = AuthenticatedMasterRouteImport.update({
   id: '/master',
   path: '/master',
@@ -126,6 +133,12 @@ const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedWarehouseMapRoute =
+  AuthenticatedWarehouseMapRouteImport.update({
+    id: '/warehouse-map',
+    path: '/warehouse-map',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const TTokenRoute = TTokenRouteImport.update({
   id: '/t/$token',
   path: '/t/$token',
@@ -187,11 +200,13 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/dock': typeof AuthenticatedDockRoute
   '/history': typeof AuthenticatedHistoryRoute
+  '/map': typeof AuthenticatedMapRoute
   '/master': typeof AuthenticatedMasterRoute
   '/queue': typeof AuthenticatedQueueRoute
   '/scan': typeof AuthenticatedScanRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/warehouse-map': typeof AuthenticatedWarehouseMapRoute
   '/t/$token': typeof TTokenRoute
   '/bookings/$bookingId': typeof AuthenticatedBookingsBookingIdRoute
   '/bookings/new': typeof AuthenticatedBookingsNewRoute
@@ -212,11 +227,13 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/dock': typeof AuthenticatedDockRoute
   '/history': typeof AuthenticatedHistoryRoute
+  '/map': typeof AuthenticatedMapRoute
   '/master': typeof AuthenticatedMasterRoute
   '/queue': typeof AuthenticatedQueueRoute
   '/scan': typeof AuthenticatedScanRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/warehouse-map': typeof AuthenticatedWarehouseMapRoute
   '/t/$token': typeof TTokenRoute
   '/': typeof AuthenticatedIndexRoute
   '/bookings/$bookingId': typeof AuthenticatedBookingsBookingIdRoute
@@ -241,11 +258,13 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/dock': typeof AuthenticatedDockRoute
   '/_authenticated/history': typeof AuthenticatedHistoryRoute
+  '/_authenticated/map': typeof AuthenticatedMapRoute
   '/_authenticated/master': typeof AuthenticatedMasterRoute
   '/_authenticated/queue': typeof AuthenticatedQueueRoute
   '/_authenticated/scan': typeof AuthenticatedScanRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
+  '/_authenticated/warehouse-map': typeof AuthenticatedWarehouseMapRoute
   '/t/$token': typeof TTokenRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/bookings/$bookingId': typeof AuthenticatedBookingsBookingIdRoute
@@ -271,11 +290,13 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/dock'
     | '/history'
+    | '/map'
     | '/master'
     | '/queue'
     | '/scan'
     | '/settings'
     | '/users'
+    | '/warehouse-map'
     | '/t/$token'
     | '/bookings/$bookingId'
     | '/bookings/new'
@@ -296,11 +317,13 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/dock'
     | '/history'
+    | '/map'
     | '/master'
     | '/queue'
     | '/scan'
     | '/settings'
     | '/users'
+    | '/warehouse-map'
     | '/t/$token'
     | '/'
     | '/bookings/$bookingId'
@@ -324,11 +347,13 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/dock'
     | '/_authenticated/history'
+    | '/_authenticated/map'
     | '/_authenticated/master'
     | '/_authenticated/queue'
     | '/_authenticated/scan'
     | '/_authenticated/settings'
     | '/_authenticated/users'
+    | '/_authenticated/warehouse-map'
     | '/t/$token'
     | '/_authenticated/'
     | '/_authenticated/bookings/$bookingId'
@@ -437,6 +462,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHistoryRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/map': {
+      id: '/_authenticated/map'
+      path: '/map'
+      fullPath: '/map'
+      preLoaderRoute: typeof AuthenticatedMapRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/master': {
       id: '/_authenticated/master'
       path: '/master'
@@ -477,6 +509,13 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/users'
       preLoaderRoute: typeof AuthenticatedUsersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/warehouse-map': {
+      id: '/_authenticated/warehouse-map'
+      path: '/warehouse-map'
+      fullPath: '/warehouse-map'
+      preLoaderRoute: typeof AuthenticatedWarehouseMapRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/t/$token': {
@@ -560,11 +599,13 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDockRoute: typeof AuthenticatedDockRoute
   AuthenticatedHistoryRoute: typeof AuthenticatedHistoryRoute
+  AuthenticatedMapRoute: typeof AuthenticatedMapRoute
   AuthenticatedMasterRoute: typeof AuthenticatedMasterRoute
   AuthenticatedQueueRoute: typeof AuthenticatedQueueRoute
   AuthenticatedScanRoute: typeof AuthenticatedScanRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
+  AuthenticatedWarehouseMapRoute: typeof AuthenticatedWarehouseMapRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedBookingsBookingIdRoute: typeof AuthenticatedBookingsBookingIdRoute
   AuthenticatedBookingsNewRoute: typeof AuthenticatedBookingsNewRoute
@@ -579,11 +620,13 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDockRoute: AuthenticatedDockRoute,
   AuthenticatedHistoryRoute: AuthenticatedHistoryRoute,
+  AuthenticatedMapRoute: AuthenticatedMapRoute,
   AuthenticatedMasterRoute: AuthenticatedMasterRoute,
   AuthenticatedQueueRoute: AuthenticatedQueueRoute,
   AuthenticatedScanRoute: AuthenticatedScanRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
+  AuthenticatedWarehouseMapRoute: AuthenticatedWarehouseMapRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedBookingsBookingIdRoute: AuthenticatedBookingsBookingIdRoute,
   AuthenticatedBookingsNewRoute: AuthenticatedBookingsNewRoute,

@@ -38,6 +38,8 @@ import type {
   Warehouse,
   WarehouseMap,
   WarehouseMapEditor,
+  OpsMap,
+  CustomerMap,
 } from './types'
 
 /* -------------------------------- auth ------------------------------- */
@@ -236,6 +238,27 @@ export function uploadWarehouseMap(file: Blob) {
 /** Denah untuk satu booking; `null` bila dock belum ditugaskan atau belum ditempatkan. */
 export function fetchBookingMap(bookingId: string) {
   return getData<WarehouseMap | null>(`/bookings/${bookingId}/map`)
+}
+
+/* ---------------------------- Denah interaktif ---------------------------- */
+
+/** Denah + status hidup semua dock, untuk Admin dan Checker. */
+export function fetchOpsMap(warehouseId: number) {
+  return getData<OpsMap>(`/map/ops/${warehouseId}`)
+}
+
+/** Denah untuk customer: dock lain hanya membawa status, tanpa identitas siapa pun. */
+export function fetchCustomerMap(warehouseId: number) {
+  return getData<CustomerMap>(`/map/${warehouseId}`)
+}
+
+/**
+ * Gudang yang boleh dilihat customer ini, untuk pemilih di halaman peta.
+ * Disaring server: mengirim semua gudang lalu menyembunyikan sebagian hanya
+ * memindahkan kebocoran ke payload.
+ */
+export function fetchCustomerMapWarehouses() {
+  return getData<{ id: number; name: string; hasMap: boolean }[]>('/map')
 }
 
 export function fetchTruckTypes() {

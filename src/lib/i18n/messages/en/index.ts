@@ -8,6 +8,7 @@ import { dashboard } from './dashboard'
 import { dock } from './dock'
 import { history } from './history'
 import { master } from './master'
+import { map } from './map'
 import { ops } from './ops'
 import { queue } from './queue'
 import { reports } from './reports'
@@ -28,6 +29,7 @@ export const en: Record<MessageKey, string> = {
   ...queue,
   ...dock,
   ...master,
+  ...map,
   ...ops,
   ...users,
   ...settings,
