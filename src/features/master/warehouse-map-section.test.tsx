@@ -26,6 +26,7 @@ function makeMap(
   return {
     mapImageUrl: '/api/uploads/x.png',
     mapPointsStale: false,
+    mapPinScale: 100,
     annotations: [],
     docks,
     ...overrides,

@@ -68,6 +68,9 @@ export const master = {
   'master.mapEditor.zoomLevel': 'Zoom {percent}%',
   'master.mapEditor.zoomHint': 'Scroll over the map to zoom',
   'master.mapEditor.selectDockFirst': 'Pick a dock first to place it.',
+  'master.mapEditor.pinScale': 'Dock pin size',
+  'master.mapEditor.pinScaleHint':
+    'Also applies to the driver ticket and Live Map.',
   'master.mapEditor.saved': 'Map saved',
   'master.mapUploaded': 'Map saved',
   'master.tabDocks': 'Docks',

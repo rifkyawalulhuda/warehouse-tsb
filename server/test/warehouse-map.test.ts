@@ -578,3 +578,87 @@ describe('warehouse map schema', () => {
     expect(dock.mapY).toBeNull()
   })
 })
+
+/**
+ * Ukuran pin dock.
+ *
+ * Satu angka per gudang, dipakai editor, tiket, dan denah langsung. Yang diuji:
+ * nilai tersimpan apa adanya, ditolak bila di luar batas, dan benar-benar ikut
+ * sampai ke payload pembaca — bukan hanya tersimpan di database.
+ */
+describe('dock pin scale', () => {
+  // Fungsi, bukan konstanta: `warehouseId` baru diisi di `beforeAll`, dan
+  // nilai yang dihitung saat describe dievaluasi akan berisi `undefined`.
+  const pinScalePath = () => `/api/master/warehouses/${warehouseId}/map-pin-scale`
+
+  beforeEach(async () => {
+    await prisma.warehouse.update({ where: { id: warehouseId }, data: { mapPinScale: 100 } })
+  })
+
+  it('defaults a new warehouse to 100 percent', async () => {
+    const warehouse = await prisma.warehouse.create({ data: { name: 'Gudang Skala' } })
+    expect(warehouse.mapPinScale).toBe(100)
+  })
+
+  it('stores the scale and returns it from the editor payload', async () => {
+    const saved = await request(app).patch(pinScalePath()).set('Cookie', adminCookie).send({ scale: 150 })
+    expect(saved.status).toBe(200)
+    expect(saved.body.data.mapPinScale).toBe(150)
+
+    const read = await request(app)
+      .get(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+    expect(read.body.data.mapPinScale).toBe(150)
+  })
+
+  it.each([49, 251, -10, 1000])('rejects %i as out of range', async (scale) => {
+    const res = await request(app).patch(pinScalePath()).set('Cookie', adminCookie).send({ scale })
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('MAP_PIN_SCALE_INVALID')
+
+    const warehouse = await prisma.warehouse.findUnique({ where: { id: warehouseId } })
+    expect(warehouse?.mapPinScale).toBe(100)
+  })
+
+  it('rejects a non-integer scale', async () => {
+    const res = await request(app).patch(pinScalePath()).set('Cookie', adminCookie).send({ scale: 120.5 })
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('MAP_PIN_SCALE_INVALID')
+  })
+
+  it('accepts both ends of the range', async () => {
+    const low = await request(app).patch(pinScalePath()).set('Cookie', adminCookie).send({ scale: 50 })
+    expect(low.status).toBe(200)
+    const high = await request(app).patch(pinScalePath()).set('Cookie', adminCookie).send({ scale: 250 })
+    expect(high.status).toBe(200)
+    expect(high.body.data.mapPinScale).toBe(250)
+  })
+
+  it('refuses a customer', async () => {
+    const res = await request(app).patch(pinScalePath()).set('Cookie', customerCookie).send({ scale: 150 })
+    expect(res.status).toBe(403)
+  })
+
+  it('carries the scale to the ticket payload', async () => {
+    await request(app).patch(pinScalePath()).set('Cookie', adminCookie).send({ scale: 175 })
+    await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: '/api/uploads/warehouse-map-scale-1.png' })
+    await request(app)
+      .patch(`/api/master/docks/${dockId}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x: 0.4, y: 0.6 })
+
+    const booking = await createBooking({ qrToken: 'peta-token-scale', assignedDockId: dockId })
+    const res = await request(app).get(`/api/tickets/${booking.qrToken}`)
+    expect(res.body.data.warehouseMap.pinScale).toBe(175)
+  })
+
+  it('carries the scale to the live staff map', async () => {
+    await request(app).patch(pinScalePath()).set('Cookie', adminCookie).send({ scale: 125 })
+
+    const res = await request(app).get(`/api/map/ops/${warehouseId}`).set('Cookie', adminCookie)
+    expect(res.body.data.pinScale).toBe(125)
+  })
+})

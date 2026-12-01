@@ -25,6 +25,7 @@ import {
   fetchWarehouses,
   saveDockMapPoint,
   saveMapAnnotations,
+  saveMapPinScale,
   saveWarehouseMapImage,
   updateDock,
   uploadWarehouseMap,
@@ -232,6 +233,12 @@ export function MasterData({ initialTab }: { initialTab?: MasterTab }) {
     onError: (error) => toast.error(apiErrorMessage(error)),
   })
 
+  const savePinScaleMutation = useMutation({
+    mutationFn: (scale: number) => saveMapPinScale(mapWarehouseId!, scale),
+    onSuccess: () => refreshMap(),
+    onError: (error) => toast.error(apiErrorMessage(error)),
+  })
+
   const summary = useMemo(() => {
     const all = docks.data?.docks ?? []
     const capacities = docks.data?.capacities
@@ -406,6 +413,8 @@ export function MasterData({ initialTab }: { initialTab?: MasterTab }) {
             }
             onSaveAnnotations={saveAnnotationsMutation.mutate}
             savingAnnotations={saveAnnotationsMutation.isPending}
+            onChangePinScale={savePinScaleMutation.mutate}
+            savingPinScale={savePinScaleMutation.isPending}
             error={mapQuery.error}
           />
         </TabsContent>

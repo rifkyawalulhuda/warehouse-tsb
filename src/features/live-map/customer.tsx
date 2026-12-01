@@ -174,6 +174,7 @@ export function CustomerMapPage() {
                       y={dock.y}
                       label={dock.dockCode}
                       tone={tone}
+                      pinScale={data.pinScale}
                       pressed={selected === dock.dockCode}
                       ariaLabel={
                         dock.mine

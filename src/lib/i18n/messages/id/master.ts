@@ -69,6 +69,9 @@ export const master = {
   'master.mapEditor.zoomLevel': 'Zoom {percent}%',
   'master.mapEditor.zoomHint': 'Gulir mouse di atas denah untuk memperbesar',
   'master.mapEditor.selectDockFirst': 'Pilih dock dulu untuk menaruhnya.',
+  'master.mapEditor.pinScale': 'Ukuran pin dock',
+  'master.mapEditor.pinScaleHint':
+    'Berlaku juga di tiket supir dan Denah Langsung.',
   'master.mapUploaded': 'Denah tersimpan',
   'master.tabDocks': 'Dock',
   'master.tabTrucks': 'Jenis Truk',

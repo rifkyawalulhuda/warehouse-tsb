@@ -220,6 +220,20 @@ export function confirmMapPoints(warehouseId: number) {
   )
 }
 
+/**
+ * Ukuran pin dock di denah, 50..250 persen dari ukuran dasar.
+ *
+ * Satu angka per gudang, dipakai editor Admin, tiket supir, dan denah
+ * langsung — kalau ukurannya hanya berlaku di editor, pratinjau akan berbeda
+ * dari yang dilihat supir.
+ */
+export function saveMapPinScale(warehouseId: number, scale: number) {
+  return patchData<{ mapPinScale: number }>(
+    `/master/warehouses/${warehouseId}/map-pin-scale`,
+    { scale }
+  )
+}
+
 /** Simpan anotasi denah (zona dan teks). Mengganti seluruh daftar. */
 export function saveMapAnnotations(
   warehouseId: number,

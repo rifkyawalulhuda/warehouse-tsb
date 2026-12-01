@@ -12,6 +12,7 @@
  */
 import type { WarehouseMap } from '@/lib/api/types'
 import { useT } from '@/lib/i18n'
+import { pinFontSize } from '@/lib/map-pin'
 import { cn } from '@/lib/utils'
 import {
   Card,
@@ -52,12 +53,18 @@ export function WarehouseMapView({ map }: { map: WarehouseMap }) {
                 data-testid={isAssigned ? 'map-dock-assigned' : 'map-dock'}
                 aria-label={`Dock ${dock.dockCode}`}
                 className={cn(
-                  'absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
+                  'absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-1.5 py-0.5 font-semibold',
                   isAssigned
                     ? 'bg-primary text-primary-foreground ring-2 ring-background'
                     : 'bg-foreground/60 text-background'
                 )}
-                style={{ left: `${dock.x * 100}%`, top: `${dock.y * 100}%` }}
+                style={{
+                  left: `${dock.x * 100}%`,
+                  top: `${dock.y * 100}%`,
+                  // Ukuran pin sama dengan yang diatur Admin di editor dan yang
+                  // tampil di Denah Langsung — satu rumus, tiga layar.
+                  fontSize: pinFontSize(map.pinScale),
+                }}
               >
                 {dock.dockCode}
               </span>

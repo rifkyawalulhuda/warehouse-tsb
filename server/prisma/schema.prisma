@@ -291,6 +291,17 @@ model Warehouse {
   /// menggeser anotasi juga, dan `mapPointsStale` berlaku untuk keduanya.
   mapAnnotations Json @default("[]") @map("map_annotations")
 
+  /// Ukuran pin dock di denah, dalam PERSEN terhadap ukuran dasar (100 = 100%).
+  ///
+  /// Disimpan per gudang, bukan per dock: masalahnya selalu "pin terlalu besar
+  /// atau terlalu kecil di gudang ini", bukan "pin A1 berbeda dari B2". Satu
+  /// angka juga berarti editor, tiket supir, dan denah langsung tidak bisa
+  /// menampilkan ukuran yang berbeda untuk pin yang sama.
+  ///
+  /// Batasnya 50..250 (lihat `assertMapPinScale`): di bawah 50% label tidak
+  /// terbaca, di atas 250% satu pin menutupi zona di sekitarnya.
+  mapPinScale Int @default(100) @map("map_pin_scale")
+
   docks     Dock[]
   customers CustomerWarehouse[]
 

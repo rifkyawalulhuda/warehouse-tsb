@@ -23,6 +23,7 @@ import type {
   TextSize,
   ZoneKind,
 } from '@/lib/map-annotations'
+import { pinFontSize } from '@/lib/map-pin'
 import { placePoint, type MapPoint } from '@/lib/map-points'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -85,6 +86,8 @@ export function WarehouseMapSection({
   onRemovePoint,
   onSaveAnnotations,
   savingAnnotations = false,
+  onChangePinScale,
+  savingPinScale = false,
   error,
 }: {
   warehouses: { id: number; name: string }[]
@@ -98,6 +101,8 @@ export function WarehouseMapSection({
   onRemovePoint?: (dockId: number) => void
   onSaveAnnotations?: (annotations: MapAnnotation[]) => void
   savingAnnotations?: boolean
+  onChangePinScale?: (scale: number) => void
+  savingPinScale?: boolean
   error?: unknown
 }) {
   const t = useT()
@@ -479,12 +484,15 @@ export function WarehouseMapSection({
                     aria-pressed={dock.id === selectedDockId}
                     className={
                       dock.id === selectedDockId
-                        ? 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground ring-2 ring-offset-1'
-                        : 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background/90 px-2 py-0.5 text-xs font-medium'
+                        ? 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary px-2 py-0.5 font-medium text-primary-foreground ring-2 ring-offset-1'
+                        : 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background/90 px-2 py-0.5 font-medium'
                     }
                     style={{
                       left: `${dock.mapX * 100}%`,
                       top: `${dock.mapY * 100}%`,
+                      // Pratinjau ukuran pin yang sama dengan tiket supir dan
+                      // Denah Langsung — Admin melihat yang akan dilihat supir.
+                      fontSize: pinFontSize(map.mapPinScale),
                     }}
                     onClick={(event) => {
                       event.stopPropagation()
@@ -502,6 +510,9 @@ export function WarehouseMapSection({
               annotations={annotations}
               selectedId={selectedAnnotationId}
               selectedDock={selectedDock}
+              pinScale={map?.mapPinScale ?? 100}
+              savingPinScale={savingPinScale}
+              onChangePinScale={onChangePinScale}
               onDelete={() => {
                 if (!selectedAnnotationId) return
                 apply(removeAnnotation(annotations, selectedAnnotationId))

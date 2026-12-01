@@ -21,6 +21,7 @@ const PIXEL =
 const opsMap: OpsMap = {
   warehouse: { id: 1, name: 'Gudang Utama' },
   mapImageUrl: PIXEL,
+  pinScale: 100,
   mapPointsStale: false,
   annotations: [],
   docks: [

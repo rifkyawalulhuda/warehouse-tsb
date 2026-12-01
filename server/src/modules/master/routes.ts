@@ -9,8 +9,10 @@ import { blocksForDuration as blocksForDurationMinutes } from '../../lib/blocks'
 import {
   assertMapAnnotations,
   assertMapImageUrl,
+  assertMapPinScale,
   assertMapPoint,
   readMapAnnotations,
+  readMapPinScale,
 } from './map'
 import { removeUploadedFile } from '../settings/uploads'
 
@@ -206,6 +208,7 @@ masterRouter.get('/warehouses/:id/map', async (req, res, next) => {
         mapImageUrl: true,
         mapPointsStale: true,
         mapAnnotations: true,
+        mapPinScale: true,
         docks: {
           orderBy: { id: 'asc' },
           select: { id: true, dockCode: true, areaName: true, mapX: true, mapY: true },
@@ -219,6 +222,7 @@ masterRouter.get('/warehouses/:id/map', async (req, res, next) => {
         mapImageUrl: warehouse.mapImageUrl,
         mapPointsStale: warehouse.mapPointsStale,
         mapAnnotations: readMapAnnotations(warehouse.mapAnnotations),
+        mapPinScale: readMapPinScale(warehouse.mapPinScale),
         docks: warehouse.docks,
       },
     })
@@ -292,6 +296,38 @@ masterRouter.patch(
         where: { id },
         data: { mapPointsStale: false },
         select: { mapPointsStale: true },
+      })
+      res.json({ data: updated })
+    } catch (error) {
+      next(error)
+    }
+  }
+)
+
+/**
+ * `PATCH /api/master/warehouses/:id/map-pin-scale` — ukuran pin dock di denah.
+ *
+ * Disimpan per gudang karena satu angka ini dipakai tiga layar: editor Admin,
+ * tiket supir, dan denah langsung. Kalau ukurannya bisa diubah hanya untuk
+ * editor, pratinjau akan berbeda dari yang dilihat supir.
+ */
+masterRouter.patch(
+  '/warehouses/:id/map-pin-scale',
+  requireExactRole('ADMIN'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id)
+      if (!Number.isInteger(id)) throw notFound('Gudang tidak ditemukan')
+
+      const existing = await prisma.warehouse.findUnique({ where: { id } })
+      if (!existing) throw notFound('Gudang tidak ditemukan')
+
+      const mapPinScale = assertMapPinScale(req.body?.scale)
+
+      const updated = await prisma.warehouse.update({
+        where: { id },
+        data: { mapPinScale },
+        select: { mapPinScale: true },
       })
       res.json({ data: updated })
     } catch (error) {

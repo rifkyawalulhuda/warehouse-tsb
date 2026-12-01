@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { useT } from '@/lib/i18n'
 import type { MapAnnotation } from '@/lib/map-annotations'
+import { pinFontSize } from '@/lib/map-pin'
 import { cn } from '@/lib/utils'
 import { MapScene } from './map-scene'
 
@@ -119,6 +120,7 @@ export function MapMarker({
   onClick,
   pressed,
   testId,
+  pinScale = 100,
 }: {
   x: number
   y: number
@@ -128,6 +130,8 @@ export function MapMarker({
   onClick?: () => void
   pressed?: boolean
   testId?: string
+  /** Ukuran pin dari pengaturan gudang; 100 = ukuran dasar. */
+  pinScale?: number
 }) {
   const className = cn(
     'absolute flex min-h-11 min-w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full',
@@ -138,10 +142,13 @@ export function MapMarker({
     pressed && 'z-20 scale-110'
   )
   const style = { left: `${x * 100}%`, top: `${y * 100}%` }
+  // Area sentuh tetap 44px; yang berubah hanya ukuran huruf di dalamnya.
+  // Sasaran ketuk ditentukan ukuran jari, bukan ukuran gambar.
   const pill = cn(
-    'rounded-full px-1.5 py-0.5 text-[10px] leading-tight font-semibold whitespace-nowrap shadow-sm',
+    'rounded-full px-1.5 py-0.5 leading-tight font-semibold whitespace-nowrap shadow-sm',
     markerTone[tone]
   )
+  const pillStyle = { fontSize: pinFontSize(pinScale) }
 
   if (!onClick) {
     return (
@@ -152,7 +159,9 @@ export function MapMarker({
         aria-label={ariaLabel}
         data-testid={testId}
       >
-        <span className={pill}>{label}</span>
+        <span className={pill} style={pillStyle}>
+          {label}
+        </span>
       </span>
     )
   }
@@ -166,7 +175,9 @@ export function MapMarker({
       aria-pressed={pressed}
       onClick={onClick}
     >
-      <span className={pill}>{label}</span>
+      <span className={pill} style={pillStyle}>
+        {label}
+      </span>
     </button>
   )
 }

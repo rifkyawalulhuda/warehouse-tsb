@@ -228,6 +228,7 @@ export function LiveMapPage() {
                       y={dock.y}
                       label={dock.dockCode}
                       tone={tone}
+                      pinScale={data.pinScale}
                       pressed={selected === dock.dockCode}
                       ariaLabel={t('map.markerAria', {
                         code: dock.dockCode,

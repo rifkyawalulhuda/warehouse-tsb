@@ -6,7 +6,7 @@ import { forbidden, notFound } from '../../lib/http-error'
 import { parse } from '../../lib/validate'
 import { customerWarehouseRule, warehouseAllowed } from '../customers/warehouses'
 import { deriveDockState, OCCUPYING_STATUSES } from './derive'
-import { readMapAnnotations } from '../master/map'
+import { readMapAnnotations, readMapPinScale } from '../master/map'
 
 export const mapRouter = Router()
 
@@ -34,7 +34,7 @@ mapRouter.get('/ops/:warehouseId', requireRole('CHECKER'), async (req, res, next
 
     const warehouse = await prisma.warehouse.findUnique({
       where: { id: warehouseId },
-      select: { id: true, name: true, mapImageUrl: true, mapPointsStale: true, mapAnnotations: true },
+      select: { id: true, name: true, mapImageUrl: true, mapPointsStale: true, mapAnnotations: true, mapPinScale: true },
     })
     if (!warehouse) throw notFound('Gudang tidak ditemukan')
 
@@ -75,6 +75,7 @@ mapRouter.get('/ops/:warehouseId', requireRole('CHECKER'), async (req, res, next
         mapImageUrl: warehouse.mapImageUrl,
         mapPointsStale: warehouse.mapPointsStale,
         annotations: readMapAnnotations(warehouse.mapAnnotations),
+        pinScale: readMapPinScale(warehouse.mapPinScale),
         docks: docks.map((dock) => {
           const live = dock.bookings[0] ?? null
           return {
@@ -167,7 +168,7 @@ mapRouter.get('/:warehouseId', requireExactRole('CUSTOMER'), async (req, res, ne
 
     const warehouse = await prisma.warehouse.findUnique({
       where: { id: warehouseId },
-      select: { id: true, name: true, mapImageUrl: true, mapAnnotations: true },
+      select: { id: true, name: true, mapImageUrl: true, mapAnnotations: true, mapPinScale: true },
     })
     if (!warehouse) throw notFound('Gudang tidak ditemukan')
 
@@ -198,6 +199,7 @@ mapRouter.get('/:warehouseId', requireExactRole('CUSTOMER'), async (req, res, ne
         warehouse: { id: warehouse.id, name: warehouse.name },
         mapImageUrl: warehouse.mapImageUrl,
         annotations: readMapAnnotations(warehouse.mapAnnotations),
+        pinScale: readMapPinScale(warehouse.mapPinScale),
         docks: docks.map((dock) => {
           const live = dock.bookings[0] ?? null
           const mine = live !== null && live.customerId === customerId

@@ -14,6 +14,7 @@ import { WarehouseMapView } from './warehouse-map'
 function makeMap(overrides: Partial<WarehouseMap> = {}): WarehouseMap {
   return {
     mapImageUrl: '/api/uploads/x.png',
+    pinScale: 100,
     dockMapPoint: { dockCode: 'A1', x: 0.5, y: 0.5 },
     docks: [
       { dockCode: 'A1', x: 0.5, y: 0.5 },

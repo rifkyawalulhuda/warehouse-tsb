@@ -46,6 +46,47 @@ export function assertMapPoint(input: unknown): { x: number | null; y: number | 
   return { x, y }
 }
 
+/**
+ * Batas ukuran pin dock, dalam persen terhadap ukuran dasar.
+ *
+ * Bukan angka bulat sembarang: di bawah 50% kode dock tidak terbaca di tiket
+ * supir, dan di atas 250% satu pin menutupi zona di sekitarnya sehingga Admin
+ * justru menghilangkan informasi yang ingin ia tampilkan.
+ */
+export const MAP_PIN_SCALE_MIN = 50
+export const MAP_PIN_SCALE_MAX = 250
+export const MAP_PIN_SCALE_DEFAULT = 100
+
+const mapPinScaleSchema = z
+  .number()
+  .int()
+  .min(MAP_PIN_SCALE_MIN)
+  .max(MAP_PIN_SCALE_MAX)
+
+/** Validasi ukuran pin yang dikirim Admin. Bilangan bulat, bukan pecahan. */
+export function assertMapPinScale(input: unknown): number {
+  const parsed = mapPinScaleSchema.safeParse(input)
+  if (!parsed.success) {
+    throw badRequest(
+      'MAP_PIN_SCALE_INVALID',
+      `Ukuran pin harus bilangan bulat ${MAP_PIN_SCALE_MIN}–${MAP_PIN_SCALE_MAX}.`
+    )
+  }
+  return parsed.data
+}
+
+/**
+ * Ukuran pin yang tersimpan, dibaca toleran.
+ *
+ * Baris lama atau tulisan manual di database tidak boleh membuat denah gagal
+ * dirender hanya karena angkanya di luar batas — dipotong ke batas, bukan
+ * dilempar.
+ */
+export function readMapPinScale(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) return MAP_PIN_SCALE_DEFAULT
+  return Math.min(Math.max(value, MAP_PIN_SCALE_MIN), MAP_PIN_SCALE_MAX)
+}
+
 /* ---------------------------- Anotasi denah ---------------------------- */
 
 /**
@@ -208,6 +249,7 @@ export function assertMapAnnotations(input: unknown): MapAnnotation[] {
 /** Bentuk denah yang dikirim ke layar pembaca. */
 export interface WarehouseMap {
   mapImageUrl: string
+  pinScale: number
   dockMapPoint: { dockCode: string; x: number; y: number }
   docks: { dockCode: string; x: number; y: number }[]
   annotations: MapAnnotation[]
@@ -235,7 +277,7 @@ export async function warehouseMapPayload(
   const [warehouse, docks] = await Promise.all([
     prisma.warehouse.findUnique({
       where: { id: warehouseId },
-      select: { mapImageUrl: true, mapAnnotations: true },
+      select: { mapImageUrl: true, mapAnnotations: true, mapPinScale: true },
     }),
     prisma.dock.findMany({
       where: { warehouseId, mapX: { not: null }, mapY: { not: null } },
@@ -251,6 +293,7 @@ export async function warehouseMapPayload(
 
   return {
     mapImageUrl: warehouse.mapImageUrl,
+    pinScale: readMapPinScale(warehouse.mapPinScale),
     dockMapPoint: {
       dockCode: assigned.dockCode,
       x: assigned.mapX,

@@ -378,6 +378,8 @@ export type PublicTicket = {
  */
 export type WarehouseMap = {
   mapImageUrl: string
+  /** Ukuran pin dock di denah, 50..250 (persen dari ukuran dasar). */
+  pinScale: number
   dockMapPoint: { dockCode: string; x: number; y: number }
   docks: { dockCode: string; x: number; y: number }[]
   annotations: MapAnnotation[]
@@ -387,6 +389,7 @@ export type WarehouseMap = {
 export type WarehouseMapEditor = {
   mapImageUrl: string | null
   mapPointsStale: boolean
+  mapPinScale: number
   annotations: MapAnnotation[]
   docks: {
     id: number
@@ -440,6 +443,7 @@ export type OpsMap = {
   warehouse: { id: number; name: string }
   mapImageUrl: string | null
   mapPointsStale: boolean
+  pinScale: number
   annotations: MapAnnotation[]
   docks: OpsMapDock[]
 }
@@ -468,6 +472,7 @@ export type CustomerMapDock = {
 export type CustomerMap = {
   warehouse: { id: number; name: string }
   mapImageUrl: string | null
+  pinScale: number
   annotations: MapAnnotation[]
   docks: CustomerMapDock[]
 }

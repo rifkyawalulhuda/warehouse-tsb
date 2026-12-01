@@ -44,6 +44,7 @@ import {
   type TextSize,
   type ZoneKind,
 } from '@/lib/map-annotations'
+import { PIN_SCALE_MAX, PIN_SCALE_MIN } from '@/lib/map-pin'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -565,6 +566,73 @@ function PercentField({
   )
 }
 
+/**
+ * Penggeser ukuran pin dock.
+ *
+ * Mengirim nilai hanya setelah Admin melepas penggeser atau selesai memakai
+ * tombol panah — bukan pada setiap piksel geseran. Sama alasannya dengan
+ * `PercentField`: deretan PATCH yang datang tidak berurutan bisa berakhir
+ * dengan ukuran yang bukan yang terakhir dipilih Admin.
+ *
+ * Angka di sebelah kanan selalu terlihat, karena "sedang" tanpa angka tidak
+ * memberi tahu apakah Admin sudah mendekati batas.
+ */
+function PinScaleField({
+  value,
+  saving,
+  onCommit,
+}: {
+  value: number
+  saving: boolean
+  onCommit?: (scale: number) => void
+}) {
+  const t = useT()
+  const [draft, setDraft] = useState(value)
+  const [shownValue, setShownValue] = useState(value)
+
+  // Nilai dari server menang saat berbeda, supaya penggeser kembali ke angka
+  // yang benar-benar tersimpan bila permintaan gagal.
+  if (shownValue !== value) {
+    setShownValue(value)
+    setDraft(value)
+  }
+
+  const disabled = !onCommit || saving
+
+  return (
+    <div className='space-y-1'>
+      <div className='flex items-baseline justify-between gap-2'>
+        <label
+          htmlFor='map-pin-scale'
+          className='text-xs font-medium text-muted-foreground'
+        >
+          {t('master.mapEditor.pinScale')}
+        </label>
+        <span className='text-xs text-muted-foreground tabular-nums'>
+          {draft}%
+        </span>
+      </div>
+      <input
+        id='map-pin-scale'
+        type='range'
+        min={PIN_SCALE_MIN}
+        max={PIN_SCALE_MAX}
+        step={10}
+        value={draft}
+        disabled={disabled}
+        className='h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary disabled:cursor-not-allowed disabled:opacity-50'
+        onChange={(event) => setDraft(Number(event.target.value))}
+        onPointerUp={() => onCommit?.(draft)}
+        onKeyUp={() => onCommit?.(draft)}
+        onBlur={() => onCommit?.(draft)}
+      />
+      <p className='text-[11px] text-muted-foreground'>
+        {t('master.mapEditor.pinScaleHint')}
+      </p>
+    </div>
+  )
+}
+
 /** Panel properti elemen terpilih di sisi kanan kanvas. */
 export function MapProperties({
   annotations,
@@ -577,6 +645,9 @@ export function MapProperties({
   onChangeColor,
   onPlace,
   onRemovePoint,
+  pinScale,
+  savingPinScale = false,
+  onChangePinScale,
 }: {
   annotations: MapAnnotation[]
   selectedId: string | null
@@ -593,6 +664,10 @@ export function MapProperties({
   onChangeColor: (color: MapColor) => void
   onPlace: (dockId: number, point: { x: number; y: number }) => void
   onRemovePoint: (dockId: number) => void
+  /** Ukuran pin gudang ini, 50..250. */
+  pinScale: number
+  savingPinScale?: boolean
+  onChangePinScale?: (scale: number) => void
 }) {
   const t = useT()
   const selected =
@@ -603,6 +678,18 @@ export function MapProperties({
       <p className='text-xs font-medium text-muted-foreground'>
         {t('master.mapEditor.properties')}
       </p>
+
+      {/*
+        Penggeser ukuran pin SELALU terlihat, bukan hanya saat sebuah dock
+        dipilih: masalahnya selalu "pin di gudang ini terlalu besar", dan Admin
+        tidak mungkin menebak bahwa ia harus memilih satu pin dulu untuk
+        menemukan penggesernya.
+      */}
+      <PinScaleField
+        value={pinScale}
+        saving={savingPinScale}
+        onCommit={onChangePinScale}
+      />
 
       {selectedDock ? (
         <div className='space-y-3'>
