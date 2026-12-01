@@ -217,6 +217,7 @@ export function LiveMapPage() {
               <MapCanvas
                 imageUrl={data.mapImageUrl}
                 alt={t('map.alt', { name: data.warehouse.name })}
+                annotations={data.annotations}
               >
                 {placed.map((dock) => {
                   const tone = dockTone(dock)

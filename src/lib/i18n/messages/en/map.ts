@@ -32,6 +32,12 @@ export const map = {
   'map.unplacedHint':
     'They can still be assigned; they just do not appear on the map.',
 
+  'map.zone.LOADING': 'Loading area',
+  'map.zone.UNLOADING': 'Unloading area',
+  'map.zone.PARKING': 'Parking area',
+  'map.zone.QUEUE': 'Queue area',
+  'map.zone.OTHER': 'Other area',
+
   'map.state.available': 'Available',
   'map.state.occupied': 'Occupied',
   'map.state.maintenance': 'Maintenance',

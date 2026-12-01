@@ -6,7 +6,12 @@ import { conflict, notFound } from '../../lib/http-error'
 import { requireAuth, requireExactRole } from '../../middleware/auth'
 import { capacityMap, getSettings } from '../../lib/settings'
 import { blocksForDuration as blocksForDurationMinutes } from '../../lib/blocks'
-import { assertMapImageUrl, assertMapPoint } from './map'
+import {
+  assertMapAnnotations,
+  assertMapImageUrl,
+  assertMapPoint,
+  readMapAnnotations,
+} from './map'
 import { removeUploadedFile } from '../settings/uploads'
 
 export const masterRouter = Router()
@@ -200,6 +205,7 @@ masterRouter.get('/warehouses/:id/map', async (req, res, next) => {
       select: {
         mapImageUrl: true,
         mapPointsStale: true,
+        mapAnnotations: true,
         docks: {
           orderBy: { id: 'asc' },
           select: { id: true, dockCode: true, areaName: true, mapX: true, mapY: true },
@@ -208,7 +214,14 @@ masterRouter.get('/warehouses/:id/map', async (req, res, next) => {
     })
     if (!warehouse) throw notFound('Gudang tidak ditemukan')
 
-    res.json({ data: warehouse })
+    res.json({
+      data: {
+        mapImageUrl: warehouse.mapImageUrl,
+        mapPointsStale: warehouse.mapPointsStale,
+        mapAnnotations: readMapAnnotations(warehouse.mapAnnotations),
+        docks: warehouse.docks,
+      },
+    })
   } catch (error) {
     next(error)
   }
@@ -281,6 +294,38 @@ masterRouter.patch(
         select: { mapPointsStale: true },
       })
       res.json({ data: updated })
+    } catch (error) {
+      next(error)
+    }
+  }
+)
+
+/**
+ * `PATCH /api/master/warehouses/:id/map-annotations` — menyimpan anotasi denah.
+ *
+ * Menulis seluruh daftar sekaligus, bukan per elemen: editor mengirim keadaan
+ * akhir, dan menyimpan per elemen berarti urutan dan penghapusan harus
+ * direkonstruksi di server dari deretan panggilan yang bisa terputus.
+ */
+masterRouter.patch(
+  '/warehouses/:id/map-annotations',
+  requireExactRole('ADMIN'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id)
+      if (!Number.isInteger(id)) throw notFound('Gudang tidak ditemukan')
+
+      const existing = await prisma.warehouse.findUnique({ where: { id } })
+      if (!existing) throw notFound('Gudang tidak ditemukan')
+
+      const annotations = assertMapAnnotations(req.body?.annotations)
+
+      await prisma.warehouse.update({
+        where: { id },
+        data: { mapAnnotations: annotations },
+      })
+
+      res.json({ data: { mapAnnotations: annotations } })
     } catch (error) {
       next(error)
     }

@@ -1,4 +1,8 @@
+import type { MapAnnotation } from '@/lib/map-annotations'
+
 export type Role = 'ADMIN' | 'CUSTOMER' | 'GATE_OFFICER' | 'CHECKER'
+
+export type { MapAnnotation }
 
 export type ActivityType = 'LOADING' | 'UNLOADING'
 
@@ -376,12 +380,14 @@ export type WarehouseMap = {
   mapImageUrl: string
   dockMapPoint: { dockCode: string; x: number; y: number }
   docks: { dockCode: string; x: number; y: number }[]
+  annotations: MapAnnotation[]
 }
 
 /** Denah + semua dock sebuah gudang, untuk editor Admin. */
 export type WarehouseMapEditor = {
   mapImageUrl: string | null
   mapPointsStale: boolean
+  annotations: MapAnnotation[]
   docks: {
     id: number
     dockCode: string
@@ -434,6 +440,7 @@ export type OpsMap = {
   warehouse: { id: number; name: string }
   mapImageUrl: string | null
   mapPointsStale: boolean
+  annotations: MapAnnotation[]
   docks: OpsMapDock[]
 }
 
@@ -461,6 +468,7 @@ export type CustomerMapDock = {
 export type CustomerMap = {
   warehouse: { id: number; name: string }
   mapImageUrl: string | null
+  annotations: MapAnnotation[]
   docks: CustomerMapDock[]
 }
 

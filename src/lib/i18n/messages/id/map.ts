@@ -32,6 +32,12 @@ export const map = {
   'map.unplacedHint':
     'Dock tetap bisa ditugaskan; ia hanya tidak muncul di peta.',
 
+  'map.zone.LOADING': 'Area Muat',
+  'map.zone.UNLOADING': 'Area Bongkar',
+  'map.zone.PARKING': 'Area Parkir',
+  'map.zone.QUEUE': 'Area Antre',
+  'map.zone.OTHER': 'Area Lain',
+
   'map.state.available': 'Kosong',
   'map.state.occupied': 'Dipakai',
   'map.state.maintenance': 'Perawatan',

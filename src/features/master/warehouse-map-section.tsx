@@ -6,10 +6,16 @@
  * container tab di `index.tsx`, supaya komponen ini bisa diuji tanpa query
  * client.
  */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, MapPin, TriangleAlert, Upload } from 'lucide-react'
 import type { WarehouseMapEditor } from '@/lib/api/types'
 import { useT } from '@/lib/i18n'
+import type {
+  MapAnnotation,
+  MapColor,
+  TextSize,
+  ZoneKind,
+} from '@/lib/map-annotations'
 import { placePoint, type MapPoint } from '@/lib/map-points'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -30,6 +36,23 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { ErrorBlock, LoadingBlock } from '@/components/query-state'
+import { MapScene } from '@/features/live-map/map-scene'
+import { AnnotationHitLayer, AnnotationToolbar } from './annotation-editor'
+import {
+  addLabel,
+  addZone,
+  commit,
+  initHistory,
+  isDirty,
+  redo,
+  removeAnnotation,
+  setLabelSize,
+  setZoneColor,
+  setZoneKind,
+  undo,
+  updateLabelText,
+  type History,
+} from './annotation-editor-model'
 
 /** Nilai kolom angka: persen dengan satu desimal, kosong bila titik belum ada. */
 function percentOf(value: number | null) {
@@ -46,6 +69,8 @@ export function WarehouseMapSection({
   onConfirm,
   onPlace,
   onRemovePoint,
+  onSaveAnnotations,
+  savingAnnotations = false,
   error,
 }: {
   warehouses: { id: number; name: string }[]
@@ -57,11 +82,41 @@ export function WarehouseMapSection({
   onConfirm?: () => void
   onPlace?: (dockId: number, point: MapPoint) => void
   onRemovePoint?: (dockId: number) => void
+  onSaveAnnotations?: (annotations: MapAnnotation[]) => void
+  savingAnnotations?: boolean
   error?: unknown
 }) {
   const t = useT()
   const [selectedDockId, setSelectedDockId] = useState<number | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+
+  const saved = map?.annotations ?? []
+  const [history, setHistory] = useState<History>(() => initHistory(saved))
+  const [selectedAnnotationId, setSelectedAnnotationId] = useState<
+    string | null
+  >(null)
+
+  // Riwayat direset hanya saat gudang atau gambarnya berganti — bukan pada
+  // setiap refetch. Kalau direset pada setiap refetch, Admin yang sedang
+  // menggambar akan kehilangan pekerjaannya ketika query lain di halaman ini
+  // selesai memuat.
+  const resetKey = `${warehouseId ?? ''}:${map?.mapImageUrl ?? ''}`
+  const lastResetKey = useRef(resetKey)
+  useEffect(() => {
+    if (lastResetKey.current === resetKey) return
+    lastResetKey.current = resetKey
+    setHistory(initHistory(saved))
+    setSelectedAnnotationId(null)
+    // `saved` sengaja tidak masuk dependensi: ia berubah setiap refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey])
+
+  const annotations = history.present
+  const dirty = isDirty(history, saved)
+
+  function apply(next: MapAnnotation[]) {
+    setHistory((current) => commit(current, next))
+  }
 
   const docks = map?.docks ?? []
   const unplaced = docks.filter(
@@ -185,7 +240,8 @@ export function WarehouseMapSection({
                 jalan yang sama untuk keyboard dan penempatan presisi. */}
             <div
               data-testid='map-canvas'
-              className='relative w-full cursor-crosshair overflow-hidden rounded-lg border'
+              data-map-frame
+              className='[container-type:inline-size] relative w-full cursor-crosshair overflow-hidden rounded-lg border'
               onClick={handleCanvasClick}
             >
               <img
@@ -193,6 +249,16 @@ export function WarehouseMapSection({
                 alt={t('master.mapAlt')}
                 className='block w-full select-none'
                 draggable={false}
+              />
+              <MapScene annotations={annotations} />
+              <AnnotationHitLayer
+                annotations={annotations}
+                selectedId={selectedAnnotationId}
+                onSelect={setSelectedAnnotationId}
+                onPreview={(next) =>
+                  setHistory((h) => ({ ...h, present: next }))
+                }
+                onCommit={apply}
               />
               {placed.map((dock) => (
                 <button
@@ -218,6 +284,41 @@ export function WarehouseMapSection({
                 </button>
               ))}
             </div>
+
+            <AnnotationToolbar
+              annotations={annotations}
+              selectedId={selectedAnnotationId}
+              onAddZone={(kind: ZoneKind) => apply(addZone(annotations, kind))}
+              onAddLabel={(text: string) => apply(addLabel(annotations, text))}
+              onDelete={() => {
+                if (!selectedAnnotationId) return
+                apply(removeAnnotation(annotations, selectedAnnotationId))
+                setSelectedAnnotationId(null)
+              }}
+              onChangeText={(text: string) => {
+                if (!selectedAnnotationId) return
+                apply(updateLabelText(annotations, selectedAnnotationId, text))
+              }}
+              onChangeSize={(size: TextSize) => {
+                if (!selectedAnnotationId) return
+                apply(setLabelSize(annotations, selectedAnnotationId, size))
+              }}
+              onChangeKind={(kind: ZoneKind) => {
+                if (!selectedAnnotationId) return
+                apply(setZoneKind(annotations, selectedAnnotationId, kind))
+              }}
+              onChangeColor={(color: MapColor) => {
+                if (!selectedAnnotationId) return
+                apply(setZoneColor(annotations, selectedAnnotationId, color))
+              }}
+              onUndo={() => setHistory((h) => undo(h))}
+              onRedo={() => setHistory((h) => redo(h))}
+              canUndo={history.past.length > 0}
+              canRedo={history.future.length > 0}
+              onSave={() => onSaveAnnotations?.(annotations)}
+              dirty={dirty}
+              saving={savingAnnotations}
+            />
 
             {selectedDock ? (
               <div className='flex flex-wrap items-end gap-2'>

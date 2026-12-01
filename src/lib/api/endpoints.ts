@@ -10,6 +10,7 @@ import type {
   AccountProfile,
   ActivityItem,
   ActivityType,
+  MapAnnotation,
   ApprovalMode,
   ApprovalStatus,
   AvailabilitySlot,
@@ -216,6 +217,17 @@ export function confirmMapPoints(warehouseId: number) {
   return patchData<{ mapPointsStale: boolean }>(
     `/master/warehouses/${warehouseId}/map-verified`,
     {}
+  )
+}
+
+/** Simpan anotasi denah (zona dan teks). Mengganti seluruh daftar. */
+export function saveMapAnnotations(
+  warehouseId: number,
+  annotations: MapAnnotation[]
+) {
+  return patchData<{ mapAnnotations: MapAnnotation[] }>(
+    `/master/warehouses/${warehouseId}/map-annotations`,
+    { annotations }
   )
 }
 

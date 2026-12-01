@@ -425,11 +425,149 @@ describe('GET /bookings/:id/map', () => {
   })
 })
 
+describe('PATCH /master/warehouses/:id/map-annotations', () => {
+  const save = (annotations: unknown) =>
+    request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map-annotations`)
+      .set('Cookie', adminCookie)
+      .send({ annotations })
+
+  const zone = {
+    type: 'zone',
+    id: 'z1',
+    kind: 'UNLOADING',
+    x: 0.1,
+    y: 0.2,
+    w: 0.3,
+    h: 0.25,
+  }
+  const text = { type: 'text', id: 't1', x: 0.5, y: 0.5, text: 'Pintu Masuk', size: 'md' }
+
+  it('stores zones and text, and returns them from the editor', async () => {
+    const saved = await save([zone, text])
+    expect(saved.status).toBe(200)
+    expect(saved.body.data.mapAnnotations).toHaveLength(2)
+
+    const res = await request(app)
+      .get(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+    expect(res.body.data.mapAnnotations).toMatchObject([zone, text])
+  })
+
+  it('rejects an unknown zone kind', async () => {
+    const res = await save([{ ...zone, kind: 'DOCK' }])
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('MAP_ANNOTATION_INVALID')
+  })
+
+  it('stores the palette color Admin picked for a zone', async () => {
+    const colored = { ...zone, color: 'red' }
+    const res = await save([colored])
+    expect(res.status).toBe(200)
+    expect(res.body.data.mapAnnotations).toMatchObject([colored])
+  })
+
+  it('rejects a color outside the palette', async () => {
+    const res = await save([{ ...zone, color: '#ff0000' }])
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('MAP_ANNOTATION_INVALID')
+  })
+
+  it('rejects a coordinate outside the image', async () => {
+    const res = await save([{ ...zone, x: 1.4 }])
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('MAP_ANNOTATION_INVALID')
+  })
+
+  it('rejects an empty text label', async () => {
+    const res = await save([{ ...text, text: '   ' }])
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('MAP_ANNOTATION_INVALID')
+  })
+
+  it('keeps only the first element when ids repeat', async () => {
+    const res = await save([zone, { ...text, id: 'z1' }])
+    expect(res.status).toBe(200)
+    expect(res.body.data.mapAnnotations).toHaveLength(1)
+    expect(res.body.data.mapAnnotations[0].type).toBe('zone')
+  })
+
+  it('clamps a zone that hangs over the edge instead of rejecting it', async () => {
+    const res = await save([{ ...zone, x: 0.99, y: 0.5, w: 0.5, h: 0.5 }])
+    expect(res.status).toBe(200)
+    const [saved] = res.body.data.mapAnnotations
+    expect(saved.x).toBeCloseTo(0.98)
+    expect(saved.w).toBeCloseTo(0.02)
+    expect(saved.h).toBeCloseTo(0.5)
+  })
+
+  it('rejects more than 60 elements', async () => {
+    const many = Array.from({ length: 61 }, (_, index) => ({ ...text, id: `t${index}` }))
+    const res = await save(many)
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('MAP_ANNOTATION_INVALID')
+  })
+
+  it('rejects a non-admin', async () => {
+    const res = await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map-annotations`)
+      .set('Cookie', customerCookie)
+      .send({ annotations: [zone] })
+    expect(res.status).toBe(403)
+  })
+
+  it('404s on a warehouse that does not exist', async () => {
+    const res = await request(app)
+      .patch('/api/master/warehouses/9999/map-annotations')
+      .set('Cookie', adminCookie)
+      .send({ annotations: [] })
+    expect(res.status).toBe(404)
+  })
+
+  it('rejects a body that is not a list', async () => {
+    const res = await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map-annotations`)
+      .set('Cookie', adminCookie)
+      .send({ annotations: { type: 'zone' } })
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('MAP_ANNOTATION_INVALID')
+  })
+
+  it('carries the annotations to the ticket payload', async () => {
+    await save([zone, text])
+    await request(app)
+      .patch(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+      .send({ mapImageUrl: '/api/uploads/warehouse-map-1-aaaa.png' })
+    await request(app)
+      .patch(`/api/master/docks/${dockId}/map-point`)
+      .set('Cookie', adminCookie)
+      .send({ x: 0.5, y: 0.5 })
+
+    const booking = await createBooking({ qrToken: 'peta-token-zones', assignedDockId: dockId })
+    const res = await request(app).get(`/api/tickets/${booking.qrToken}`)
+    expect(res.body.data.warehouseMap.annotations).toMatchObject([zone, text])
+  })
+
+  it('drops an element the reader cannot parse instead of failing the whole map', async () => {
+    await prisma.warehouse.update({
+      where: { id: warehouseId },
+      data: { mapAnnotations: [zone, { type: 'zone', id: 'broken' }, text] },
+    })
+
+    const res = await request(app)
+      .get(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', adminCookie)
+    expect(res.body.data.mapAnnotations).toMatchObject([zone, text])
+  })
+})
+
 describe('warehouse map schema', () => {
   it('defaults a new warehouse to no map and no stale flag', async () => {
     const warehouse = await prisma.warehouse.create({ data: { name: 'Gudang Peta' } })
     expect(warehouse.mapImageUrl).toBeNull()
     expect(warehouse.mapPointsStale).toBe(false)
+    expect(warehouse.mapAnnotations).toEqual([])
   })
 
   it('defaults a new dock to unplaced', async () => {

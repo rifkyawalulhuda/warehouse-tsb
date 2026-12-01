@@ -20,6 +20,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { MapScene } from '@/features/live-map/map-scene'
 
 export function WarehouseMapView({ map }: { map: WarehouseMap }) {
   const t = useT()
@@ -32,13 +33,17 @@ export function WarehouseMapView({ map }: { map: WarehouseMap }) {
         <CardDescription>{t('ticket.warehouseMapDesc')}</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className='relative w-full overflow-hidden rounded-md border'>
+        <div className='[container-type:inline-size] relative w-full overflow-hidden rounded-md border'>
           <img
             src={map.mapImageUrl}
             alt={t('ticket.warehouseMapAlt')}
             className='block w-full select-none'
             draggable={false}
           />
+          {/* Zona dan teks memakai renderer yang sama dengan denah di
+              aplikasi: satu implementasi, supaya tidak ada layar yang
+              menampilkan zona dan layar lain tidak. */}
+          <MapScene annotations={map.annotations} />
           {map.docks.map((dock) => {
             const isAssigned = dock.dockCode === assigned
             return (

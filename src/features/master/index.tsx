@@ -24,6 +24,7 @@ import {
   fetchWarehouseMapEditor,
   fetchWarehouses,
   saveDockMapPoint,
+  saveMapAnnotations,
   saveWarehouseMapImage,
   updateDock,
   uploadWarehouseMap,
@@ -32,6 +33,7 @@ import type {
   Customer,
   Dock,
   ManagedUser,
+  MapAnnotation,
   ProcessType,
   TruckType,
   Warehouse,
@@ -220,6 +222,16 @@ export function MasterData({ initialTab }: { initialTab?: MasterTab }) {
     onError: (error) => toast.error(apiErrorMessage(error)),
   })
 
+  const saveAnnotationsMutation = useMutation({
+    mutationFn: (annotations: MapAnnotation[]) =>
+      saveMapAnnotations(mapWarehouseId!, annotations),
+    onSuccess: () => {
+      toast.success(t('master.mapEditor.saved'))
+      refreshMap()
+    },
+    onError: (error) => toast.error(apiErrorMessage(error)),
+  })
+
   const summary = useMemo(() => {
     const all = docks.data?.docks ?? []
     const capacities = docks.data?.capacities
@@ -392,6 +404,8 @@ export function MasterData({ initialTab }: { initialTab?: MasterTab }) {
             onRemovePoint={(dockId) =>
               placePointMutation.mutate({ dockId, point: null })
             }
+            onSaveAnnotations={saveAnnotationsMutation.mutate}
+            savingAnnotations={saveAnnotationsMutation.isPending}
             error={mapQuery.error}
           />
         </TabsContent>

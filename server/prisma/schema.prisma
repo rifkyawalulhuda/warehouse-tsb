@@ -281,6 +281,16 @@ model Warehouse {
   /// daripada tidak ada peta.
   mapPointsStale Boolean @default(false) @map("map_points_stale")
 
+  /// Anotasi denah: zona (bongkar, muat, parkir, antre) dan teks bebas yang
+  /// digambar di atas gambar denah. Disimpan sebagai JSON, bukan tabel, karena
+  /// isinya daftar elemen berurutan yang selalu dibaca dan ditulis utuh —
+  /// tidak ada query yang menanyakan satu zona.
+  ///
+  /// Koordinat ternormalisasi 0..1 terhadap UKURAN GAMBAR, sama seperti
+  /// `docks.map_x/map_y`. Karena itu mengganti gambar dengan rasio berbeda
+  /// menggeser anotasi juga, dan `mapPointsStale` berlaku untuk keduanya.
+  mapAnnotations Json @default("[]") @map("map_annotations")
+
   docks     Dock[]
   customers CustomerWarehouse[]
 

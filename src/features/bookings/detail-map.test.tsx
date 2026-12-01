@@ -85,6 +85,7 @@ const map: WarehouseMap = {
     { dockCode: 'A1', x: 0.5, y: 0.5 },
     { dockCode: 'A2', x: 0.2, y: 0.8 },
   ],
+  annotations: [],
 }
 
 async function mount(booking: Booking, mapData: WarehouseMap | null) {

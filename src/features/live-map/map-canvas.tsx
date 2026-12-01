@@ -1,7 +1,9 @@
 import { type ReactNode, useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { useT } from '@/lib/i18n'
+import type { MapAnnotation } from '@/lib/map-annotations'
 import { cn } from '@/lib/utils'
+import { MapScene } from './map-scene'
 
 /**
  * Kanvas denah yang dipakai bersama halaman Admin dan Customer.
@@ -28,10 +30,12 @@ import { cn } from '@/lib/utils'
 export function MapCanvas({
   imageUrl,
   alt,
+  annotations = [],
   children,
 }: {
   imageUrl: string
   alt: string
+  annotations?: MapAnnotation[]
   children: ReactNode
 }) {
   const t = useT()
@@ -48,7 +52,7 @@ export function MapCanvas({
   return (
     <div
       data-map-frame
-      className='relative w-full overflow-hidden rounded-lg border bg-muted'
+      className='[container-type:inline-size] relative w-full overflow-hidden rounded-lg border bg-muted'
       // 4:3 adalah bentuk denah gudang yang paling umum; hanya dipakai sampai
       // gambar asli memberi rasio sebenarnya.
       style={{ aspectRatio: phase === 'ready' ? undefined : '4 / 3' }}
@@ -78,7 +82,12 @@ export function MapCanvas({
           </p>
         </div>
       )}
-      {phase === 'ready' && children}
+      {phase === 'ready' && (
+        <>
+          <MapScene annotations={annotations} />
+          {children}
+        </>
+      )}
     </div>
   )
 }
@@ -109,6 +118,7 @@ export function MapMarker({
   tone,
   onClick,
   pressed,
+  testId,
 }: {
   x: number
   y: number
@@ -117,6 +127,7 @@ export function MapMarker({
   tone: keyof typeof markerTone
   onClick?: () => void
   pressed?: boolean
+  testId?: string
 }) {
   const className = cn(
     'absolute flex min-h-11 min-w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full',
@@ -139,6 +150,7 @@ export function MapMarker({
         style={style}
         role='img'
         aria-label={ariaLabel}
+        data-testid={testId}
       >
         <span className={pill}>{label}</span>
       </span>

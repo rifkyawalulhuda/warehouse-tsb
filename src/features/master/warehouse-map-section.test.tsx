@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { userEvent } from 'vitest/browser'
 import type { WarehouseMapEditor } from '@/lib/api/types'
+import type { MapAnnotation } from '@/lib/map-annotations'
 import { WarehouseMapSection } from './warehouse-map-section'
 
 /**
@@ -25,6 +26,7 @@ function makeMap(
   return {
     mapImageUrl: '/api/uploads/x.png',
     mapPointsStale: false,
+    annotations: [],
     docks,
     ...overrides,
   }
@@ -99,5 +101,49 @@ describe('WarehouseMapSection', () => {
       />
     )
     expect(screen.getByText(/belum ditempatkan/).elements().length).toBe(0)
+  })
+
+  it('menambah zona lewat panel alat', async () => {
+    const onSaveAnnotations = vi.fn()
+    const screen = await render(
+      <WarehouseMapSection
+        warehouses={warehouses}
+        map={makeMap()}
+        onSaveAnnotations={onSaveAnnotations}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Tambah zona' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan denah' }))
+    expect(onSaveAnnotations).toHaveBeenCalledTimes(1)
+    const saved = onSaveAnnotations.mock.calls[0]![0] as MapAnnotation[]
+    expect(saved).toHaveLength(1)
+    expect(saved[0]!.type).toBe('zone')
+  })
+
+  it('mengurungkan penambahan sebelum disimpan', async () => {
+    const onSaveAnnotations = vi.fn()
+    const screen = await render(
+      <WarehouseMapSection
+        warehouses={warehouses}
+        map={makeMap()}
+        onSaveAnnotations={onSaveAnnotations}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Tambah zona' }))
+    expect(
+      screen.getByText('Ada perubahan yang belum disimpan').elements().length
+    ).toBe(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Urungkan' }))
+    expect(
+      screen.getByText('Ada perubahan yang belum disimpan').elements().length
+    ).toBe(0)
+  })
+
+  it('menonaktifkan Simpan bila tidak ada perubahan', async () => {
+    const screen = await render(
+      <WarehouseMapSection warehouses={warehouses} map={makeMap()} />
+    )
+    const save = screen.getByRole('button', { name: 'Simpan denah' })
+    expect(save.element().hasAttribute('disabled')).toBe(true)
   })
 })
