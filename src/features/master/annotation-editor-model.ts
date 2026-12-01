@@ -46,15 +46,26 @@ function clamp(value: number, min: number, max: number) {
 /** Titik tengah gambar, supaya elemen baru langsung terlihat. */
 export function addZone(
   annotations: MapAnnotation[],
-  kind: ZoneKind
+  kind: ZoneKind,
+  at?: { x: number; y: number }
 ): MapAnnotation[] {
   if (annotations.length >= MAX_ANNOTATIONS) return annotations
+  // Titik klik menjadi pusat zona, bukan sudut kirinya: Admin menunjuk tempat
+  // zona itu berada, jadi kotaknya harus tumbuh di sekeliling titik itu.
+  const x =
+    at === undefined
+      ? (1 - DEFAULT_ZONE_SIZE.w) / 2
+      : clamp(at.x - DEFAULT_ZONE_SIZE.w / 2, 0, 1 - DEFAULT_ZONE_SIZE.w)
+  const y =
+    at === undefined
+      ? (1 - DEFAULT_ZONE_SIZE.h) / 2
+      : clamp(at.y - DEFAULT_ZONE_SIZE.h / 2, 0, 1 - DEFAULT_ZONE_SIZE.h)
   const zone: MapZone = {
     type: 'zone',
     id: nextAnnotationId('zone'),
     kind,
-    x: (1 - DEFAULT_ZONE_SIZE.w) / 2,
-    y: (1 - DEFAULT_ZONE_SIZE.h) / 2,
+    x,
+    y,
     w: DEFAULT_ZONE_SIZE.w,
     h: DEFAULT_ZONE_SIZE.h,
   }
@@ -63,7 +74,8 @@ export function addZone(
 
 export function addLabel(
   annotations: MapAnnotation[],
-  text: string
+  text: string,
+  at?: { x: number; y: number }
 ): MapAnnotation[] {
   if (annotations.length >= MAX_ANNOTATIONS) return annotations
   const trimmed = text.trim().slice(0, MAX_LABEL_LENGTH)
@@ -71,8 +83,8 @@ export function addLabel(
   const label: MapLabel = {
     type: 'text',
     id: nextAnnotationId('text'),
-    x: 0.5,
-    y: 0.5,
+    x: at === undefined ? 0.5 : clamp(at.x, 0, 1),
+    y: at === undefined ? 0.5 : clamp(at.y, 0, 1),
     text: trimmed,
     size: 'md',
   }

@@ -103,7 +103,7 @@ describe('WarehouseMapSection', () => {
     expect(screen.getByText(/belum ditempatkan/).elements().length).toBe(0)
   })
 
-  it('menambah zona lewat panel alat', async () => {
+  it('menambah zona dengan memilih alat Zona lalu mengklik denah', async () => {
     const onSaveAnnotations = vi.fn()
     const screen = await render(
       <WarehouseMapSection
@@ -112,7 +112,8 @@ describe('WarehouseMapSection', () => {
         onSaveAnnotations={onSaveAnnotations}
       />
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Tambah zona' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Zona' }))
+    await userEvent.click(screen.getByTestId('map-canvas'))
     await userEvent.click(screen.getByRole('button', { name: 'Simpan denah' }))
     expect(onSaveAnnotations).toHaveBeenCalledTimes(1)
     const saved = onSaveAnnotations.mock.calls[0]![0] as MapAnnotation[]
@@ -129,7 +130,8 @@ describe('WarehouseMapSection', () => {
         onSaveAnnotations={onSaveAnnotations}
       />
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Tambah zona' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Zona' }))
+    await userEvent.click(screen.getByTestId('map-canvas'))
     expect(
       screen.getByText('Ada perubahan yang belum disimpan').elements().length
     ).toBe(1)
@@ -137,6 +139,66 @@ describe('WarehouseMapSection', () => {
     expect(
       screen.getByText('Ada perubahan yang belum disimpan').elements().length
     ).toBe(0)
+  })
+
+  /**
+   * Alat eksplisit ada justru karena klik kanvas kosong dulu punya dua arti:
+   * "batalkan pilihan" dan "taruh dock di sini". Yang menang adalah dock yang
+   * sedang terpilih, sehingga Admin yang bermaksud membatalkan pilihan
+   * diam-diam memindahkan dock.
+   */
+  it('alat Pilih tidak memindahkan dock yang sedang dipilih', async () => {
+    const onPlace = vi.fn()
+    const screen = await render(
+      <WarehouseMapSection
+        warehouses={warehouses}
+        map={makeMap()}
+        onPlace={onPlace}
+      />
+    )
+    await userEvent.click(screen.getByTestId('dock-option-1'))
+    await userEvent.click(screen.getByTestId('map-canvas'))
+    expect(onPlace).not.toHaveBeenCalled()
+  })
+
+  it('alat Pin menaruh dock yang dipilih di titik yang diklik', async () => {
+    const onPlace = vi.fn()
+    const screen = await render(
+      <WarehouseMapSection
+        warehouses={warehouses}
+        map={makeMap()}
+        onPlace={onPlace}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Pin dock' }))
+    await userEvent.click(screen.getByTestId('dock-option-1'))
+    await userEvent.click(screen.getByTestId('map-canvas'))
+    expect(onPlace).toHaveBeenCalledTimes(1)
+    expect(onPlace.mock.calls[0]![0]).toBe(1)
+  })
+
+  /**
+   * Kotak X/Y dulu memanggil `onPlace` pada setiap ketikan, jadi mengetik "95"
+   * mengirim 9 lalu 95. Di koneksi lambat balasan bisa datang tidak berurutan
+   * dan titik berakhir di tempat yang salah.
+   */
+  it('kotak posisi X mengirim satu permintaan setelah selesai diketik', async () => {
+    const onPlace = vi.fn()
+    const screen = await render(
+      <WarehouseMapSection
+        warehouses={warehouses}
+        map={makeMap()}
+        onPlace={onPlace}
+      />
+    )
+    await userEvent.click(screen.getByTestId('dock-option-1'))
+    const input = screen.getByLabelText('Posisi X (%)')
+    await userEvent.clear(input)
+    await userEvent.type(input, '95')
+    expect(onPlace).not.toHaveBeenCalled()
+    await userEvent.tab()
+    expect(onPlace).toHaveBeenCalledTimes(1)
+    expect(onPlace.mock.calls[0]![1]).toMatchObject({ x: 0.95 })
   })
 
   it('menonaktifkan Simpan bila tidak ada perubahan', async () => {
@@ -156,7 +218,8 @@ describe('WarehouseMapSection', () => {
         onSaveAnnotations={onSaveAnnotations}
       />
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Tambah zona' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Zona' }))
+    await userEvent.click(screen.getByTestId('map-canvas'))
     await userEvent.click(screen.getByRole('button', { name: 'Merah' }))
     await userEvent.click(screen.getByRole('button', { name: 'Simpan denah' }))
 

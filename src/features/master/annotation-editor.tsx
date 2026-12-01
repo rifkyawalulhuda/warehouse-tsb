@@ -17,18 +17,20 @@
  */
 import { useRef, useState } from 'react'
 import {
-  Loader2,
+  MapPin,
+  Maximize2,
   MousePointer2,
   Redo2,
   Square,
   Trash2,
   Type,
   Undo2,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react'
 import { useT } from '@/lib/i18n'
 import type { MessageKey } from '@/lib/i18n/translate'
 import {
-  MAX_ANNOTATIONS,
   MAX_LABEL_LENGTH,
   MAP_COLORS,
   MAP_COLOR_VALUES,
@@ -57,6 +59,7 @@ import {
   resizeZone,
   type ResizeHandle,
 } from './annotation-editor-model'
+import { MAX_ZOOM, MIN_ZOOM, type EditorTool } from './annotation-editor-view'
 
 type DragState = {
   id: string
@@ -323,109 +326,146 @@ function handleStyle(handle: ResizeHandle): React.CSSProperties {
   return positions[handle]
 }
 
-/** Panel alat + properti elemen terpilih. */
-export function AnnotationToolbar({
-  annotations,
-  selectedId,
-  onAddZone,
-  onAddLabel,
-  onDelete,
-  onChangeText,
-  onChangeSize,
-  onChangeKind,
-  onChangeColor,
+const TOOLS: { id: EditorTool; icon: typeof MousePointer2; key: MessageKey }[] =
+  [
+    { id: 'select', icon: MousePointer2, key: 'master.mapEditor.tool.select' },
+    { id: 'zone', icon: Square, key: 'master.mapEditor.tool.zone' },
+    { id: 'text', icon: Type, key: 'master.mapEditor.tool.text' },
+    { id: 'pin', icon: MapPin, key: 'master.mapEditor.tool.pin' },
+  ]
+
+const TOOL_HINT: Record<EditorTool, MessageKey> = {
+  select: 'master.mapEditor.toolHint.select',
+  zone: 'master.mapEditor.toolHint.zone',
+  text: 'master.mapEditor.toolHint.text',
+  pin: 'master.mapEditor.toolHint.pin',
+}
+
+/**
+ * Panel alat di sisi kiri kanvas.
+ *
+ * Alat dibuat eksplisit karena satu klik kanvas dulu punya dua arti yang
+ * bertabrakan. Dengan alat aktif, tidak ada lagi tebakan: alat Pilih tidak
+ * pernah menaruh apa pun, dan hanya alat Pin yang boleh memindahkan dock.
+ */
+export function MapToolbar({
+  tool,
+  onToolChange,
+  zoneKind,
+  onZoneKindChange,
+  zoom,
+  onZoomIn,
+  onZoomOut,
+  onZoomReset,
   onUndo,
   onRedo,
   canUndo,
   canRedo,
-  onSave,
-  dirty,
-  saving,
 }: {
-  annotations: MapAnnotation[]
-  selectedId: string | null
-  onAddZone: (kind: ZoneKind) => void
-  onAddLabel: (text: string) => void
-  onDelete: () => void
-  onChangeText: (text: string) => void
-  onChangeSize: (size: TextSize) => void
-  onChangeKind: (kind: ZoneKind) => void
-  onChangeColor: (color: MapColor) => void
+  tool: EditorTool
+  onToolChange: (tool: EditorTool) => void
+  zoneKind: ZoneKind
+  onZoneKindChange: (kind: ZoneKind) => void
+  zoom: number
+  onZoomIn: () => void
+  onZoomOut: () => void
+  onZoomReset: () => void
   onUndo: () => void
   onRedo: () => void
   canUndo: boolean
   canRedo: boolean
-  onSave: () => void
-  dirty: boolean
-  saving?: boolean
 }) {
   const t = useT()
-  const [zoneKind, setZoneKind] = useState<ZoneKind>('LOADING')
-  const [labelText, setLabelText] = useState('')
-  const selected =
-    annotations.find((annotation) => annotation.id === selectedId) ?? null
-  const full = annotations.length >= MAX_ANNOTATIONS
 
   return (
-    <div className='space-y-3 rounded-lg border p-3'>
-      <div className='flex flex-wrap items-end gap-2'>
-        <div className='grid gap-1 text-xs text-muted-foreground'>
-          {t('master.mapEditor.zone')}
-          <div className='flex gap-1'>
-            <Select
-              value={zoneKind}
-              onValueChange={(value) => setZoneKind(value as ZoneKind)}
-            >
-              <SelectTrigger className='w-40'>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ZONE_KINDS.map((kind) => (
-                  <SelectItem key={kind} value={kind}>
-                    {t(ZONE_LABEL_KEY[kind])}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+    <div className='space-y-4 rounded-lg border bg-card p-3'>
+      <div className='space-y-1'>
+        <p className='text-xs font-medium text-muted-foreground'>
+          {t('master.mapEditor.tools')}
+        </p>
+        <div className='grid gap-1'>
+          {TOOLS.map(({ id, icon: Icon, key }) => (
             <Button
+              key={id}
               type='button'
-              variant='outline'
-              disabled={full}
-              onClick={() => onAddZone(zoneKind)}
+              size='sm'
+              variant={tool === id ? 'default' : 'ghost'}
+              aria-pressed={tool === id}
+              className='justify-start'
+              onClick={() => onToolChange(id)}
             >
-              <Square />
-              {t('master.mapEditor.addZone')}
+              <Icon />
+              {t(key)}
             </Button>
-          </div>
+          ))}
         </div>
+        <p className='text-xs text-muted-foreground'>{t(TOOL_HINT[tool])}</p>
+      </div>
 
-        <div className='grid gap-1 text-xs text-muted-foreground'>
-          {t('master.mapEditor.text')}
-          <div className='flex gap-1'>
-            <Input
-              className='w-40'
-              value={labelText}
-              maxLength={MAX_LABEL_LENGTH}
-              placeholder={t('master.mapEditor.textPlaceholder')}
-              onChange={(event) => setLabelText(event.target.value)}
-            />
-            <Button
-              type='button'
-              variant='outline'
-              disabled={full || labelText.trim() === ''}
-              onClick={() => {
-                onAddLabel(labelText)
-                setLabelText('')
-              }}
-            >
-              <Type />
-              {t('master.mapEditor.addText')}
-            </Button>
-          </div>
+      {tool === 'zone' ? (
+        <div className='grid gap-1 border-t pt-3'>
+          <span className='text-xs font-medium text-muted-foreground'>
+            {t('master.mapEditor.zoneKind')}
+          </span>
+          <Select
+            value={zoneKind}
+            onValueChange={(value) => onZoneKindChange(value as ZoneKind)}
+          >
+            <SelectTrigger className='w-full'>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ZONE_KINDS.map((kind) => (
+                <SelectItem key={kind} value={kind}>
+                  {t(ZONE_LABEL_KEY[kind])}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+
+      <div className='grid gap-1 border-t pt-3'>
+        <span className='text-xs font-medium text-muted-foreground'>
+          {t('master.mapEditor.zoomLevel', {
+            percent: Math.round(zoom * 100),
+          })}
+        </span>
+        <div className='flex items-center gap-1'>
+          <Button
+            type='button'
+            size='icon'
+            variant='outline'
+            aria-label={t('master.mapEditor.zoomOut')}
+            disabled={zoom <= MIN_ZOOM}
+            onClick={onZoomOut}
+          >
+            <ZoomOut />
+          </Button>
+          <Button
+            type='button'
+            size='icon'
+            variant='outline'
+            aria-label={t('master.mapEditor.zoomIn')}
+            disabled={zoom >= MAX_ZOOM}
+            onClick={onZoomIn}
+          >
+            <ZoomIn />
+          </Button>
+          <Button
+            type='button'
+            size='icon'
+            variant='outline'
+            aria-label={t('master.mapEditor.zoomReset')}
+            disabled={zoom <= MIN_ZOOM}
+            onClick={onZoomReset}
+          >
+            <Maximize2 />
+          </Button>
         </div>
       </div>
 
-      <div className='flex flex-wrap items-center gap-2'>
+      <div className='flex flex-wrap gap-1 border-t pt-3'>
         <Button
           type='button'
           size='sm'
@@ -446,38 +486,159 @@ export function AnnotationToolbar({
           <Redo2 />
           {t('master.mapEditor.redo')}
         </Button>
-        <Button
-          type='button'
-          size='sm'
-          disabled={!dirty || saving}
-          onClick={onSave}
-        >
-          {saving ? <Loader2 className='animate-spin' /> : null}
-          {t('master.mapEditor.save')}
-        </Button>
-        {dirty ? (
-          <span className='text-xs text-muted-foreground'>
-            {t('master.mapEditor.unsaved')}
-          </span>
-        ) : null}
       </div>
+    </div>
+  )
+}
 
-      {selected ? (
-        <div className='flex flex-wrap items-end gap-2 border-t pt-3'>
-          <span className='flex items-center gap-1 text-xs text-muted-foreground'>
-            <MousePointer2 className='size-3.5' aria-hidden />
-            {selected.type === 'zone'
-              ? t(ZONE_LABEL_KEY[selected.kind])
-              : selected.text}
-          </span>
+/**
+ * Kolom persen yang hanya mengirim nilai setelah Admin selesai mengetik.
+ *
+ * Mengirim pada setiap ketikan membuat "95" terkirim sebagai 9 lalu 95. Di
+ * koneksi lambat balasan bisa datang tidak berurutan dan titik berakhir di
+ * tempat yang salah — kesalahan yang tidak terlihat sampai ada yang
+ * memperhatikan denahnya.
+ */
+function PercentField({
+  label,
+  value,
+  onCommit,
+}: {
+  label: string
+  value: number | null
+  onCommit: (percent: number) => void
+}) {
+  const format = (next: number | null) =>
+    next === null ? '' : String(Number((next * 100).toFixed(1)))
+  const [text, setText] = useState(() => format(value))
+  const [shownValue, setShownValue] = useState(value)
 
+  // Menyesuaikan state saat render (bukan di dalam effect) supaya nilai dari
+  // luar — dock dipilih ulang, titik dipindah lewat kanvas — langsung terlihat,
+  // tanpa render perantara yang menampilkan angka lama.
+  if (shownValue !== value) {
+    setShownValue(value)
+    setText(format(value))
+  }
+
+  function commit() {
+    const parsed = Number(text)
+    if (text.trim() === '' || !Number.isFinite(parsed)) {
+      setText(format(value))
+      return
+    }
+    onCommit(Math.min(100, Math.max(0, parsed)))
+  }
+
+  return (
+    <label className='grid gap-1 text-xs text-muted-foreground'>
+      {label}
+      <Input
+        type='number'
+        min={0}
+        max={100}
+        step={0.1}
+        className='w-24'
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return
+          event.preventDefault()
+          commit()
+        }}
+      />
+    </label>
+  )
+}
+
+/** Panel properti elemen terpilih di sisi kanan kanvas. */
+export function MapProperties({
+  annotations,
+  selectedId,
+  selectedDock,
+  onDelete,
+  onChangeText,
+  onChangeSize,
+  onChangeKind,
+  onChangeColor,
+  onPlace,
+  onRemovePoint,
+}: {
+  annotations: MapAnnotation[]
+  selectedId: string | null
+  selectedDock: {
+    id: number
+    dockCode: string
+    mapX: number | null
+    mapY: number | null
+  } | null
+  onDelete: () => void
+  onChangeText: (text: string) => void
+  onChangeSize: (size: TextSize) => void
+  onChangeKind: (kind: ZoneKind) => void
+  onChangeColor: (color: MapColor) => void
+  onPlace: (dockId: number, point: { x: number; y: number }) => void
+  onRemovePoint: (dockId: number) => void
+}) {
+  const t = useT()
+  const selected =
+    annotations.find((annotation) => annotation.id === selectedId) ?? null
+
+  return (
+    <div className='space-y-4 rounded-lg border bg-card p-3'>
+      <p className='text-xs font-medium text-muted-foreground'>
+        {t('master.mapEditor.properties')}
+      </p>
+
+      {selectedDock ? (
+        <div className='space-y-3'>
+          <div className='flex items-center gap-2'>
+            <MapPin className='size-4' aria-hidden />
+            <span className='text-sm font-medium'>{selectedDock.dockCode}</span>
+          </div>
+          <div className='flex flex-wrap items-end gap-2'>
+            <PercentField
+              label={t('master.mapAxisX')}
+              value={selectedDock.mapX}
+              onCommit={(percent) =>
+                onPlace(selectedDock.id, {
+                  x: percent / 100,
+                  y: selectedDock.mapY ?? 0.5,
+                })
+              }
+            />
+            <PercentField
+              label={t('master.mapAxisY')}
+              value={selectedDock.mapY}
+              onCommit={(percent) =>
+                onPlace(selectedDock.id, {
+                  x: selectedDock.mapX ?? 0.5,
+                  y: percent / 100,
+                })
+              }
+            />
+          </div>
+          {selectedDock.mapX !== null ? (
+            <Button
+              type='button'
+              size='sm'
+              variant='ghost'
+              onClick={() => onRemovePoint(selectedDock.id)}
+            >
+              {t('master.mapRemovePoint')}
+            </Button>
+          ) : null}
+        </div>
+      ) : selected ? (
+        <div className='space-y-3'>
           {selected.type === 'zone' ? (
             <>
               <Select
                 value={selected.kind}
                 onValueChange={(value) => onChangeKind(value as ZoneKind)}
               >
-                <SelectTrigger className='w-40'>
+                <SelectTrigger className='w-full'>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -488,15 +649,19 @@ export function AnnotationToolbar({
                   ))}
                 </SelectContent>
               </Select>
-              <ColorPicker
-                value={zoneColor(selected)}
-                onChange={onChangeColor}
-              />
+              <div className='grid gap-1'>
+                <span className='text-xs text-muted-foreground'>
+                  {t('master.mapEditor.color')}
+                </span>
+                <ColorPicker
+                  value={zoneColor(selected)}
+                  onChange={onChangeColor}
+                />
+              </div>
             </>
           ) : (
             <>
               <Input
-                className='w-56'
                 value={selected.text}
                 maxLength={MAX_LABEL_LENGTH}
                 aria-label={t('master.mapEditor.editText')}
@@ -506,7 +671,7 @@ export function AnnotationToolbar({
                 value={selected.size}
                 onValueChange={(value) => onChangeSize(value as TextSize)}
               >
-                <SelectTrigger className='w-28'>
+                <SelectTrigger className='w-full'>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -519,7 +684,6 @@ export function AnnotationToolbar({
               </Select>
             </>
           )}
-
           <Button
             type='button'
             size='sm'
@@ -530,7 +694,11 @@ export function AnnotationToolbar({
             {t('master.mapEditor.delete')}
           </Button>
         </div>
-      ) : null}
+      ) : (
+        <p className='text-sm text-muted-foreground'>
+          {t('master.mapEditor.nothingSelected')}
+        </p>
+      )}
     </div>
   )
 }

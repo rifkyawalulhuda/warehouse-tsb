@@ -7,7 +7,14 @@
  * client.
  */
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, MapPin, TriangleAlert, Upload } from 'lucide-react'
+import {
+  Loader2,
+  MapPin,
+  Save,
+  TriangleAlert,
+  Upload,
+  Warehouse,
+} from 'lucide-react'
 import type { WarehouseMapEditor } from '@/lib/api/types'
 import { useT } from '@/lib/i18n'
 import type {
@@ -27,7 +34,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -37,7 +43,11 @@ import {
 } from '@/components/ui/select'
 import { ErrorBlock, LoadingBlock } from '@/components/query-state'
 import { MapScene } from '@/features/live-map/map-scene'
-import { AnnotationHitLayer, AnnotationToolbar } from './annotation-editor'
+import {
+  AnnotationHitLayer,
+  MapProperties,
+  MapToolbar,
+} from './annotation-editor'
 import {
   addLabel,
   addZone,
@@ -48,16 +58,19 @@ import {
   removeAnnotation,
   setLabelSize,
   setZoneColor,
-  setZoneKind,
+  setZoneKind as applyZoneKind,
   undo,
   updateLabelText,
   type History,
 } from './annotation-editor-model'
-
-/** Nilai kolom angka: persen dengan satu desimal, kosong bila titik belum ada. */
-function percentOf(value: number | null) {
-  return value === null ? '' : Number((value * 100).toFixed(1))
-}
+import {
+  clampPan,
+  zoomAt,
+  zoomIn,
+  zoomOut,
+  type EditorTool,
+  type Pan,
+} from './annotation-editor-view'
 
 export function WarehouseMapSection({
   warehouses,
@@ -95,6 +108,11 @@ export function WarehouseMapSection({
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<
     string | null
   >(null)
+  const [tool, setTool] = useState<EditorTool>('select')
+  const [zoneKind, setZoneKind] = useState<ZoneKind>('LOADING')
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState<Pan>({ x: 0, y: 0 })
+  const drag = useRef<{ x: number; y: number; pan: Pan } | null>(null)
 
   // Riwayat direset hanya saat gudang atau gambarnya berganti — bukan pada
   // setiap refetch. Kalau direset pada setiap refetch, Admin yang sedang
@@ -107,6 +125,10 @@ export function WarehouseMapSection({
     lastResetKey.current = resetKey
     setHistory(initHistory(saved))
     setSelectedAnnotationId(null)
+    setSelectedDockId(null)
+    setTool('select')
+    setZoom(1)
+    setPan({ x: 0, y: 0 })
     // `saved` sengaja tidak masuk dependensi: ia berubah setiap refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey])
@@ -128,17 +150,81 @@ export function WarehouseMapSection({
   )
   const selectedDock = docks.find((dock) => dock.id === selectedDockId) ?? null
 
+  /** Titik klik dalam koordinat gambar, memperhitungkan zoom dan geseran. */
+  function pointFromEvent(event: React.MouseEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (rect.width === 0 || rect.height === 0) return null
+    const localX = (event.clientX - rect.left) / rect.width
+    const localY = (event.clientY - rect.top) / rect.height
+    return placePoint((localX - pan.x) / zoom, (localY - pan.y) / zoom)
+  }
+
   function handleCanvasClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (!selectedDock || !onPlace) return
+    const point = pointFromEvent(event)
+    if (!point) return
+
+    if (tool === 'zone') {
+      const next = addZone(annotations, zoneKind, point)
+      if (next.length === annotations.length) return
+      apply(next)
+      setSelectedAnnotationId(next[next.length - 1]?.id ?? null)
+      setSelectedDockId(null)
+      return
+    }
+
+    if (tool === 'text') {
+      const next = addLabel(annotations, t('master.mapEditor.newText'), point)
+      if (next.length === annotations.length) return
+      apply(next)
+      setSelectedAnnotationId(next[next.length - 1]?.id ?? null)
+      setSelectedDockId(null)
+      return
+    }
+
+    // Hanya alat Pin yang boleh memindahkan dock. Sebelumnya klik kosong
+    // memindahkan dock yang sedang terpilih, sehingga Admin yang bermaksud
+    // membatalkan pilihan diam-diam merelokasi dock.
+    if (tool === 'pin' && selectedDock && onPlace) {
+      onPlace(selectedDock.id, point)
+      return
+    }
+
+    setSelectedAnnotationId(null)
+  }
+
+  function changeZoom(next: number) {
+    setPan((current) => zoomAt(current, zoom, next))
+    setZoom(next)
+  }
+
+  function beginPan(event: React.PointerEvent<HTMLDivElement>) {
+    // Geser pandangan hanya saat diperbesar, dan hanya dengan tombol tengah
+    // atau tombol kiri pada latar kosong — kalau tidak, setiap seret untuk
+    // memilih elemen ikut menggeser denah.
+    if (zoom <= 1) return
+    if (event.button !== 0 && event.button !== 1) return
+    if (event.button === 0 && tool !== 'select') return
+    drag.current = { x: event.clientX, y: event.clientY, pan }
+  }
+
+  function movePan(event: React.PointerEvent<HTMLDivElement>) {
+    const state = drag.current
+    if (!state) return
     const rect = event.currentTarget.getBoundingClientRect()
     if (rect.width === 0 || rect.height === 0) return
-    onPlace(
-      selectedDock.id,
-      placePoint(
-        (event.clientX - rect.left) / rect.width,
-        (event.clientY - rect.top) / rect.height
+    setPan(
+      clampPan(
+        {
+          x: state.pan.x + (event.clientX - state.x) / rect.width,
+          y: state.pan.y + (event.clientY - state.y) / rect.height,
+        },
+        zoom
       )
     )
+  }
+
+  function endPan() {
+    drag.current = null
   }
 
   return (
@@ -185,6 +271,28 @@ export function WarehouseMapSection({
             {uploading ? <Loader2 className='animate-spin' /> : <Upload />}
             {map?.mapImageUrl ? t('master.mapReplace') : t('master.mapUpload')}
           </Button>
+
+          {/* Simpan dijauhkan dari alat lain dan selalu di ujung kanan: dengan
+              tata letak tiga panel, tombol ini yang paling sering dicari. */}
+          <div className='ml-auto flex items-center gap-2'>
+            {dirty ? (
+              <span className='text-xs text-muted-foreground'>
+                {t('master.mapEditor.unsaved')}
+              </span>
+            ) : null}
+            <Button
+              type='button'
+              disabled={!dirty || savingAnnotations}
+              onClick={() => onSaveAnnotations?.(annotations)}
+            >
+              {savingAnnotations ? (
+                <Loader2 className='animate-spin' />
+              ) : (
+                <Save />
+              )}
+              {t('master.mapEditor.save')}
+            </Button>
+          </div>
         </div>
 
         {error ? <ErrorBlock error={error} /> : null}
@@ -210,99 +318,147 @@ export function WarehouseMapSection({
         {warehouseId && !map ? <LoadingBlock /> : null}
 
         {map && !map.mapImageUrl ? (
-          <p className='text-sm text-muted-foreground'>
-            {t('master.mapNoImage')}
-          </p>
+          <div className='grid place-items-center gap-2 rounded-lg border border-dashed p-10 text-center'>
+            <Warehouse className='size-8 text-muted-foreground' aria-hidden />
+            <p className='text-sm text-muted-foreground'>
+              {t('master.mapNoImage')}
+            </p>
+          </div>
         ) : null}
 
         {map?.mapImageUrl ? (
-          <>
-            {unplaced.length > 0 ? (
-              <div className='flex flex-wrap items-center gap-2'>
-                <Badge variant='secondary'>
-                  {t('master.mapUnplaced', { count: unplaced.length })}
-                </Badge>
-                {unplaced.map((dock) => (
-                  <Badge key={dock.id} variant='outline'>
-                    {dock.dockCode}
+          <div className='grid gap-4 lg:grid-cols-[13rem_minmax(0,1fr)_15rem]'>
+            <div className='space-y-3'>
+              <MapToolbar
+                tool={tool}
+                onToolChange={setTool}
+                zoneKind={zoneKind}
+                onZoneKindChange={setZoneKind}
+                zoom={zoom}
+                onZoomIn={() => changeZoom(zoomIn(zoom))}
+                onZoomOut={() => changeZoom(zoomOut(zoom))}
+                onZoomReset={() => {
+                  setZoom(1)
+                  setPan({ x: 0, y: 0 })
+                }}
+                onUndo={() => setHistory((h) => undo(h))}
+                onRedo={() => setHistory((h) => redo(h))}
+                canUndo={history.past.length > 0}
+                canRedo={history.future.length > 0}
+              />
+
+              {/* Daftar dock ada di panel alat, bukan di bawah kanvas: dengan
+                  kanvas yang memenuhi lebar, daftar di bawahnya berada di luar
+                  pandangan setiap kali Admin perlu memilih dock. */}
+              <div className='space-y-1 rounded-lg border bg-card p-3'>
+                <p className='text-xs font-medium text-muted-foreground'>
+                  {t('master.mapEditor.tool.pin')}
+                </p>
+                {unplaced.length > 0 ? (
+                  <Badge variant='secondary' className='mb-1'>
+                    {t('master.mapUnplaced', { count: unplaced.length })}
                   </Badge>
-                ))}
+                ) : null}
+                {tool !== 'pin' ? (
+                  <p className='text-xs text-muted-foreground'>
+                    {t('master.mapEditor.pinHint')}
+                  </p>
+                ) : null}
+                <div className='flex flex-wrap gap-1'>
+                  {docks.map((dock) => (
+                    <Button
+                      key={dock.id}
+                      type='button'
+                      data-testid={`dock-option-${dock.id}`}
+                      size='sm'
+                      variant={
+                        dock.id === selectedDockId ? 'default' : 'outline'
+                      }
+                      onClick={() => {
+                        setSelectedDockId(dock.id)
+                        setSelectedAnnotationId(null)
+                      }}
+                    >
+                      <MapPin />
+                      {dock.dockCode}
+                    </Button>
+                  ))}
+                </div>
               </div>
-            ) : null}
+            </div>
 
-            <p className='text-sm text-muted-foreground'>
-              {selectedDock
-                ? t('master.mapPlaceHint', { dock: selectedDock.dockCode })
-                : t('master.mapSelectHint')}
-            </p>
-
-            {/* Klik di gambar adalah jalan pintas; kotak angka di bawah adalah
-                jalan yang sama untuk keyboard dan penempatan presisi. */}
             <div
               data-testid='map-canvas'
               data-map-frame
-              className='[container-type:inline-size] relative w-full cursor-crosshair overflow-hidden rounded-lg border'
+              className={`relative w-full overflow-hidden rounded-lg border bg-muted/30 ${
+                tool === 'select' ? 'cursor-default' : 'cursor-crosshair'
+              }`}
+              style={{ touchAction: zoom > 1 ? 'none' : undefined }}
               onClick={handleCanvasClick}
+              onPointerDown={beginPan}
+              onPointerMove={movePan}
+              onPointerUp={endPan}
+              onPointerCancel={endPan}
             >
-              <img
-                src={map.mapImageUrl}
-                alt={t('master.mapAlt')}
-                className='block w-full select-none'
-                draggable={false}
-              />
-              <MapScene annotations={annotations} />
-              <AnnotationHitLayer
-                annotations={annotations}
-                selectedId={selectedAnnotationId}
-                onSelect={setSelectedAnnotationId}
-                onPreview={(next) =>
-                  setHistory((h) => ({ ...h, present: next }))
-                }
-                onCommit={apply}
-              />
-              {placed.map((dock) => (
-                <button
-                  key={dock.id}
-                  type='button'
-                  aria-label={dock.dockCode}
-                  aria-pressed={dock.id === selectedDockId}
-                  className={
-                    dock.id === selectedDockId
-                      ? 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground ring-2 ring-offset-1'
-                      : 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background/90 px-2 py-0.5 text-xs font-medium'
+              {/* Wadah bergeser dan berskala; penanda dock dan anotasi ikut
+                  di dalamnya supaya posisinya tetap sejajar dengan gambar. */}
+              <div
+                className='relative origin-top-left'
+                style={{
+                  transform: `translate(${pan.x * 100}%, ${pan.y * 100}%) scale(${zoom})`,
+                  width: '100%',
+                }}
+              >
+                <img
+                  src={map.mapImageUrl}
+                  alt={t('master.mapAlt')}
+                  className='block w-full select-none'
+                  draggable={false}
+                />
+                <MapScene annotations={annotations} />
+                <AnnotationHitLayer
+                  annotations={annotations}
+                  selectedId={selectedAnnotationId}
+                  onSelect={(id) => {
+                    setSelectedAnnotationId(id)
+                    if (id) setSelectedDockId(null)
+                  }}
+                  onPreview={(next) =>
+                    setHistory((h) => ({ ...h, present: next }))
                   }
-                  style={{
-                    left: `${dock.mapX * 100}%`,
-                    top: `${dock.mapY * 100}%`,
-                  }}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    setSelectedDockId(dock.id)
-                  }}
-                >
-                  {dock.dockCode}
-                </button>
-              ))}
+                  onCommit={apply}
+                />
+                {placed.map((dock) => (
+                  <button
+                    key={dock.id}
+                    type='button'
+                    aria-label={dock.dockCode}
+                    aria-pressed={dock.id === selectedDockId}
+                    className={
+                      dock.id === selectedDockId
+                        ? 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground ring-2 ring-offset-1'
+                        : 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background/90 px-2 py-0.5 text-xs font-medium'
+                    }
+                    style={{
+                      left: `${dock.mapX * 100}%`,
+                      top: `${dock.mapY * 100}%`,
+                    }}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      setSelectedDockId(dock.id)
+                      setSelectedAnnotationId(null)
+                    }}
+                  >
+                    {dock.dockCode}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <AnnotationToolbar
+            <MapProperties
               annotations={annotations}
               selectedId={selectedAnnotationId}
-              onAddZone={(kind: ZoneKind) => {
-                const next = addZone(annotations, kind)
-                apply(next)
-                // Zona baru langsung terpilih: kalau tidak, Admin harus
-                // menemukan kotaknya di denah dulu sebelum bisa mengubah
-                // jenis atau warnanya, dan pada denah padat tidak jelas
-                // kotak mana yang baru muncul.
-                setSelectedAnnotationId(next[next.length - 1]?.id ?? null)
-              }}
-              onAddLabel={(text: string) => {
-                const next = addLabel(annotations, text)
-                if (next.length === annotations.length) return
-                apply(next)
-                setSelectedAnnotationId(next[next.length - 1]?.id ?? null)
-              }}
+              selectedDock={selectedDock}
               onDelete={() => {
                 if (!selectedAnnotationId) return
                 apply(removeAnnotation(annotations, selectedAnnotationId))
@@ -318,94 +474,21 @@ export function WarehouseMapSection({
               }}
               onChangeKind={(kind: ZoneKind) => {
                 if (!selectedAnnotationId) return
-                apply(setZoneKind(annotations, selectedAnnotationId, kind))
+                apply(applyZoneKind(annotations, selectedAnnotationId, kind))
               }}
               onChangeColor={(color: MapColor) => {
                 if (!selectedAnnotationId) return
                 apply(setZoneColor(annotations, selectedAnnotationId, color))
               }}
-              onUndo={() => setHistory((h) => undo(h))}
-              onRedo={() => setHistory((h) => redo(h))}
-              canUndo={history.past.length > 0}
-              canRedo={history.future.length > 0}
-              onSave={() => onSaveAnnotations?.(annotations)}
-              dirty={dirty}
-              saving={savingAnnotations}
+              onPlace={(dockId, point) =>
+                onPlace?.(dockId, placePoint(point.x, point.y))
+              }
+              onRemovePoint={(dockId) => {
+                onRemovePoint?.(dockId)
+                setSelectedDockId(null)
+              }}
             />
-
-            {selectedDock ? (
-              <div className='flex flex-wrap items-end gap-2'>
-                <label className='grid gap-1 text-xs text-muted-foreground'>
-                  {t('master.mapAxisX')}
-                  <Input
-                    type='number'
-                    min={0}
-                    max={100}
-                    step={0.1}
-                    className='w-24'
-                    value={percentOf(selectedDock.mapX)}
-                    onChange={(event) =>
-                      onPlace?.(
-                        selectedDock.id,
-                        placePoint(
-                          Number(event.target.value) / 100,
-                          selectedDock.mapY ?? 0.5
-                        )
-                      )
-                    }
-                  />
-                </label>
-                <label className='grid gap-1 text-xs text-muted-foreground'>
-                  {t('master.mapAxisY')}
-                  <Input
-                    type='number'
-                    min={0}
-                    max={100}
-                    step={0.1}
-                    className='w-24'
-                    value={percentOf(selectedDock.mapY)}
-                    onChange={(event) =>
-                      onPlace?.(
-                        selectedDock.id,
-                        placePoint(
-                          selectedDock.mapX ?? 0.5,
-                          Number(event.target.value) / 100
-                        )
-                      )
-                    }
-                  />
-                </label>
-              </div>
-            ) : null}
-
-            <div className='flex flex-wrap items-center gap-2'>
-              {docks.map((dock) => (
-                <Button
-                  key={dock.id}
-                  type='button'
-                  size='sm'
-                  variant={dock.id === selectedDockId ? 'default' : 'outline'}
-                  onClick={() => setSelectedDockId(dock.id)}
-                >
-                  <MapPin />
-                  {dock.dockCode}
-                </Button>
-              ))}
-              {selectedDock && selectedDock.mapX !== null ? (
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='ghost'
-                  onClick={() => {
-                    onRemovePoint?.(selectedDock.id)
-                    setSelectedDockId(null)
-                  }}
-                >
-                  {t('master.mapRemovePoint')}
-                </Button>
-              ) : null}
-            </div>
-          </>
+          </div>
         ) : null}
       </CardContent>
     </Card>
