@@ -34,17 +34,16 @@ import {
   MAX_LABEL_LENGTH,
   MAP_COLORS,
   MAP_COLOR_VALUES,
-  TEXT_SIZES,
   ZONE_KINDS,
   ZONE_LABEL_KEY,
   zoneColor,
   type MapAnnotation,
   type MapColor,
   type MapZone,
-  type TextSize,
   type ZoneKind,
 } from '@/lib/map-annotations'
 import { PIN_SCALE_MAX, PIN_SCALE_MIN } from '@/lib/map-pin'
+import { labelScale, TEXT_SCALE_MAX, TEXT_SCALE_MIN } from '@/lib/map-text'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -70,12 +69,6 @@ type DragState = {
   startX: number
   startY: number
   origin: MapAnnotation
-}
-
-const SIZE_LABEL_KEY: Record<TextSize, MessageKey> = {
-  sm: 'master.mapEditor.size.sm',
-  md: 'master.mapEditor.size.md',
-  lg: 'master.mapEditor.size.lg',
 }
 
 /** Batas langkah tombol panah, dalam satuan ternormalisasi. */
@@ -633,6 +626,66 @@ function PinScaleField({
   )
 }
 
+/**
+ * Penggeser ukuran huruf untuk label yang sedang dipilih.
+ *
+ * Dipisah dari `PinScaleField` karena hidupnya berbeda: yang ini menulis ke
+ * anotasi (ikut undo dan baru tersimpan saat Admin menekan Simpan), sedangkan
+ * ukuran pin langsung dikirim ke server per gudang.
+ */
+function TextScaleField({
+  value,
+  onCommit,
+}: {
+  value: number
+  onCommit?: (scale: number) => void
+}) {
+  const t = useT()
+  const [draft, setDraft] = useState(value)
+  const [shownValue, setShownValue] = useState(value)
+
+  // Label lain dipilih: penggeser ikut nilainya, bukan menyimpan draf label
+  // sebelumnya.
+  if (shownValue !== value) {
+    setShownValue(value)
+    setDraft(value)
+  }
+
+  return (
+    <div className='space-y-1'>
+      <div className='flex items-baseline justify-between gap-2'>
+        <label
+          htmlFor='map-text-scale'
+          className='text-xs font-medium text-muted-foreground'
+        >
+          {t('master.mapEditor.textScale')}
+        </label>
+        <span className='text-xs text-muted-foreground tabular-nums'>
+          {draft}%
+        </span>
+      </div>
+      <input
+        id='map-text-scale'
+        type='range'
+        min={TEXT_SCALE_MIN}
+        max={TEXT_SCALE_MAX}
+        step={10}
+        value={draft}
+        disabled={!onCommit}
+        className='h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary disabled:cursor-not-allowed disabled:opacity-50'
+        onChange={(event) => {
+          const next = Number(event.target.value)
+          setDraft(next)
+          // Langsung diterapkan, bukan menunggu pointerup: ukuran huruf hanya
+          // ada di dokumen editor, dan Admin perlu melihat hasilnya saat
+          // menggeser, bukan setelah melepas.
+          onCommit?.(next)
+        }}
+      />
+    </div>
+  )
+}
+
 /** Panel properti elemen terpilih di sisi kanan kanvas. */
 export function MapProperties({
   annotations,
@@ -640,7 +693,7 @@ export function MapProperties({
   selectedDock,
   onDelete,
   onChangeText,
-  onChangeSize,
+  onChangeTextScale,
   onChangeKind,
   onChangeColor,
   onPlace,
@@ -659,7 +712,7 @@ export function MapProperties({
   } | null
   onDelete: () => void
   onChangeText: (text: string) => void
-  onChangeSize: (size: TextSize) => void
+  onChangeTextScale: (scale: number) => void
   onChangeKind: (kind: ZoneKind) => void
   onChangeColor: (color: MapColor) => void
   onPlace: (dockId: number, point: { x: number; y: number }) => void
@@ -767,21 +820,10 @@ export function MapProperties({
                 aria-label={t('master.mapEditor.editText')}
                 onChange={(event) => onChangeText(event.target.value)}
               />
-              <Select
-                value={selected.size}
-                onValueChange={(value) => onChangeSize(value as TextSize)}
-              >
-                <SelectTrigger className='w-full'>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TEXT_SIZES.map((size) => (
-                    <SelectItem key={size} value={size}>
-                      {t(SIZE_LABEL_KEY[size])}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <TextScaleField
+                value={labelScale(selected)}
+                onCommit={onChangeTextScale}
+              />
             </>
           )}
           <Button

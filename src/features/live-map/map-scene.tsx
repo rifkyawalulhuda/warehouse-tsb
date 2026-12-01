@@ -1,13 +1,13 @@
 import { useT } from '@/lib/i18n'
 import {
   LABEL_BACKGROUND,
-  TEXT_FONT_SIZE,
   ZONE_LABEL_KEY,
   zonePalette,
   type MapAnnotation,
   type MapLabel,
   type MapZone,
 } from '@/lib/map-annotations'
+import { labelStyle } from '@/lib/map-text'
 
 /**
  * Satu-satunya renderer anotasi denah.
@@ -93,7 +93,7 @@ function TextLabel({ label }: { label: MapLabel }) {
       style={{
         left: `${label.x * 100}%`,
         top: `${label.y * 100}%`,
-        fontSize: TEXT_FONT_SIZE[label.size],
+        fontSize: labelStyle(label),
         backgroundColor: LABEL_BACKGROUND,
       }}
     >

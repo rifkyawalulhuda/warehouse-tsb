@@ -17,12 +17,7 @@ import {
 } from 'lucide-react'
 import type { WarehouseMapEditor } from '@/lib/api/types'
 import { useT } from '@/lib/i18n'
-import type {
-  MapAnnotation,
-  MapColor,
-  TextSize,
-  ZoneKind,
-} from '@/lib/map-annotations'
+import type { MapAnnotation, MapColor, ZoneKind } from '@/lib/map-annotations'
 import { pinFontSize } from '@/lib/map-pin'
 import { placePoint, type MapPoint } from '@/lib/map-points'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -57,7 +52,7 @@ import {
   isDirty,
   redo,
   removeAnnotation,
-  setLabelSize,
+  setLabelScale,
   setZoneColor,
   setZoneKind as applyZoneKind,
   undo,
@@ -522,9 +517,9 @@ export function WarehouseMapSection({
                 if (!selectedAnnotationId) return
                 apply(updateLabelText(annotations, selectedAnnotationId, text))
               }}
-              onChangeSize={(size: TextSize) => {
+              onChangeTextScale={(scale: number) => {
                 if (!selectedAnnotationId) return
-                apply(setLabelSize(annotations, selectedAnnotationId, size))
+                apply(setLabelScale(annotations, selectedAnnotationId, scale))
               }}
               onChangeKind={(kind: ZoneKind) => {
                 if (!selectedAnnotationId) return

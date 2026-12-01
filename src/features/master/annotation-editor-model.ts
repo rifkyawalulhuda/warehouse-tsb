@@ -17,6 +17,7 @@ import {
   type TextSize,
   type ZoneKind,
 } from '@/lib/map-annotations'
+import { clampTextScale } from '@/lib/map-text'
 
 /** Ukuran zona bawaan saat baru dibuat, dalam satuan ternormalisasi. */
 export const DEFAULT_ZONE_SIZE = { w: 0.22, h: 0.16 }
@@ -213,6 +214,26 @@ export function setLabelSize(
   return annotations.map((annotation) =>
     annotation.id === id && annotation.type === 'text'
       ? { ...annotation, size }
+      : annotation
+  )
+}
+
+/**
+ * Mengubah ukuran huruf label dalam persen.
+ *
+ * `size` (sm/md/lg) sengaja TIDAK ikut diubah: `size` hanya dipakai label lama
+ * yang belum punya `scale`, dan menimpanya akan membuat `labelStyle` memilih
+ * tabel lama alih-alih skala yang baru dipilih Admin.
+ */
+export function setLabelScale(
+  annotations: MapAnnotation[],
+  id: string,
+  scale: number
+): MapAnnotation[] {
+  const next = clampTextScale(scale)
+  return annotations.map((annotation) =>
+    annotation.id === id && annotation.type === 'text'
+      ? { ...annotation, scale: next }
       : annotation
   )
 }

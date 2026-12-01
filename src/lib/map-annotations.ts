@@ -75,6 +75,12 @@ export type MapLabel = {
   y: number
   text: string
   size: TextSize
+  /**
+   * Ukuran huruf dalam persen, 50..250. Tidak ada = label lama yang hanya punya
+   * `size`; label itu digambar dengan tabel `LEGACY_TEXT_FONT_SIZE` supaya denah
+   * yang sudah dibuat Admin tidak berubah rupa.
+   */
+  scale?: number
 }
 
 export type MapAnnotation = MapZone | MapLabel
@@ -216,6 +222,11 @@ function readAnnotation(value: unknown): MapAnnotation | null {
       y: item.y,
       text: item.text,
       size: item.size as TextSize,
+      ...(typeof item.scale === 'number' &&
+      Number.isFinite(item.scale) &&
+      item.scale >= 0
+        ? { scale: item.scale }
+        : {}),
     }
   }
 

@@ -49,6 +49,7 @@ export const master = {
   'master.mapEditor.color.teal': 'Hijau laut',
   'master.mapEditor.tools': 'Alat',
   'master.mapEditor.properties': 'Properti',
+  'master.mapEditor.textScale': 'Ukuran teks',
   'master.mapEditor.tool.select': 'Pilih',
   'master.mapEditor.tool.zone': 'Zona',
   'master.mapEditor.tool.text': 'Teks',

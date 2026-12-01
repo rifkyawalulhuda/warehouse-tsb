@@ -107,6 +107,15 @@ export const TEXT_SIZES = ['sm', 'md', 'lg'] as const
 export type TextSize = (typeof TEXT_SIZES)[number]
 
 /**
+ * Batas ukuran huruf label, dalam persen. Sama dengan penggeser di klien.
+ *
+ * Di bawah 50% label tidak terbaca di tiket supir; di atas 250% satu label
+ * menutupi zona di sekitarnya.
+ */
+export const TEXT_SCALE_MIN = 50
+export const TEXT_SCALE_MAX = 250
+
+/**
  * Palet warna zona. Daftar tertutup, sama seperti jenis zona: warna disimpan
  * sebagai kunci, bukan hex, supaya kontrasnya dijamin oleh kode dan bukan oleh
  * selera Admin. Palet ini juga yang dipakai klien; keduanya harus sama.
@@ -140,6 +149,8 @@ export type MapAnnotation =
       y: number
       text: string
       size: TextSize
+      /** 50..250. Tidak ada = label lama, digambar dengan tabel ukuran lama. */
+      scale?: number
     }
 
 /**
@@ -174,6 +185,12 @@ const annotationSchema = z.discriminatedUnion('type', [
     y: unit,
     text: z.string().trim().min(1).max(80),
     size: z.enum(TEXT_SIZES),
+    /*
+     * Opsional supaya denah yang dibuat sebelum penggeser ukuran teks tetap
+     * valid — label itu digambar dengan tabel lama di klien. Batasnya sama
+     * dengan penggeser, sehingga nilai di luar rentang tidak bisa tersimpan.
+     */
+    scale: z.number().int().min(TEXT_SCALE_MIN).max(TEXT_SCALE_MAX).optional(),
   }),
 ])
 
@@ -217,15 +234,37 @@ function normalized(list: MapAnnotation[]): MapAnnotation[] {
  * Toleran, bukan ketat: baris lama, tulisan manual di database, atau versi
  * skema yang lebih baru dari kode ini tidak boleh membuat seluruh denah gagal
  * dirender. Elemen yang tidak dikenali dibuang satu per satu.
+ *
+ * Skala teks di luar rentang DIPOTONG, bukan membuang labelnya: tulisan manual
+ * `scale: 9000` tidak boleh menghapus teks dari denah — label yang terlalu besar
+ * masih bisa dibaca, label yang hilang tidak.
  */
 export function readMapAnnotations(value: unknown): MapAnnotation[] {
   if (!Array.isArray(value)) return []
   const valid: MapAnnotation[] = []
   for (const item of value) {
-    const parsed = annotationSchema.safeParse(item)
+    const parsed = annotationSchema.safeParse(clampTextScaleOf(item))
     if (parsed.success) valid.push(parsed.data)
   }
   return normalized(valid)
+}
+
+/** Menjepit `scale` sebelum validasi baca, supaya nilai liar tidak membuang label. */
+function clampTextScaleOf(item: unknown): unknown {
+  if (typeof item !== 'object' || item === null) return item
+  const record = item as Record<string, unknown>
+  if (record.type !== 'text' || typeof record.scale !== 'number') return item
+  if (!Number.isFinite(record.scale)) {
+    const { scale: _ignored, ...rest } = record
+    return rest
+  }
+  return {
+    ...record,
+    scale: Math.min(
+      TEXT_SCALE_MAX,
+      Math.max(TEXT_SCALE_MIN, Math.round(record.scale))
+    ),
+  }
 }
 
 /** Validasi anotasi yang dikirim Admin. Ketat: semua atau ditolak. */

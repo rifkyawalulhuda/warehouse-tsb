@@ -48,6 +48,7 @@ export const master = {
   'master.mapEditor.color.teal': 'Teal',
   'master.mapEditor.tools': 'Tools',
   'master.mapEditor.properties': 'Properties',
+  'master.mapEditor.textScale': 'Text size',
   'master.mapEditor.tool.select': 'Select',
   'master.mapEditor.tool.zone': 'Zone',
   'master.mapEditor.tool.text': 'Text',
