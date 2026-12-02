@@ -5942,6 +5942,13 @@
       "sessionId": "ses_dcedf63f8ffeQ9fLs5v0snzZP7",
       "promptHash": "74645addf4028c5d3e3f15bb9aa992a77287e9d30952c3bfd9ca43c35ce4ec64",
       "routedSignature": "4261bcac0d01331dcb1713f7ef73a6c7e68d34116d9728f20248106876586631"
+    },
+    "opencode:e0d35609af77fc90351e361826f581df8dfd2b9160bd708da1d2dabbb4f5b192:ses_dcb32830dffebLciVxRBABzrW6": {
+      "host": "opencode",
+      "cwd": "E:\\Github\\warehouse-tsb",
+      "sessionId": "ses_dcb32830dffebLciVxRBABzrW6",
+      "promptHash": "67e77ac033d556d3d5902a4fa028341642c1d0b351d39aaab09dfc3038aed9f3",
+      "routedSignature": "4261bcac0d01331dcb1713f7ef73a6c7e68d34116d9728f20248106876586631"
     }
   }
 }
