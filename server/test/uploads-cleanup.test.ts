@@ -117,6 +117,25 @@ describe('pembersihan berkas unggahan', () => {
     expect(existsSync(orphan)).toBe(false)
   })
 
+  it('tidak menghapus foto profil yang masih dirujuk akun', async () => {
+    const used = await writeUpload('avatar-dipakai.png', 72)
+    const orphan = await writeUpload('avatar-yatim.png', 72)
+
+    await prisma.user.update({
+      where: { email: 'customer1@test.local' },
+      data: { avatarUrl: url('avatar-dipakai.png') },
+    })
+
+    const removed = await pruneOrphanUploads()
+
+    // Foto profil hidup di kolom user, bukan pengaturan: tanpa didaftarkan di
+    // daftar rujukan, job harian akan menghapus semua foto dalam 24 jam.
+    expect(removed).not.toContain('avatar-dipakai.png')
+    expect(existsSync(used)).toBe(true)
+    expect(removed).toContain('avatar-yatim.png')
+    expect(existsSync(orphan)).toBe(false)
+  })
+
   it('tetap menghapus denah lama yang tidak lagi dirujuk gudang mana pun', async () => {
     const abandoned = await writeUpload('warehouse-map-tertinggal.png', 72)
 

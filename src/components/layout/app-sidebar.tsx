@@ -1,7 +1,7 @@
 import { useAuthStore } from '@/stores/auth-store'
+import { useT } from '@/lib/i18n'
 import { useLayout } from '@/context/layout-provider'
 import { usePendingApprovals } from '@/hooks/use-pending-approvals'
-import { useT } from '@/lib/i18n'
 import {
   Sidebar,
   SidebarContent,
@@ -9,9 +9,9 @@ import {
   SidebarHeader,
   SidebarRail,
 } from '@/components/ui/sidebar'
+import { LocaleSwitch } from '@/components/locale-switch'
 import { AppTitle } from './app-title'
 import { buildSidebarData } from './data/sidebar-data'
-import { LocaleSwitch } from '@/components/locale-switch'
 import { NavGroup } from './nav-group'
 import { NavUser } from './nav-user'
 import { ThemeMenu } from './theme-menu'
@@ -30,6 +30,7 @@ export function AppSidebar() {
       name: user?.name ?? t('nav.defaultUser'),
       email: user?.email ?? '',
       company: user?.customerName ?? undefined,
+      avatar: user?.avatarUrl ?? undefined,
     },
     { pendingApprovals }
   )

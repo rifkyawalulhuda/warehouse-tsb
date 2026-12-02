@@ -1,6 +1,9 @@
 import type { MessageKey } from '../id'
 
-export const account: Record<Extract<MessageKey, `account.${string}`>, string> = {
+export const account: Record<
+  Extract<MessageKey, `account.${string}`>,
+  string
+> = {
   'account.title': 'Account Settings',
   'account.description': 'Manage your profile, email, and password.',
   'account.role': 'Role',
@@ -16,6 +19,28 @@ export const account: Record<Extract<MessageKey, `account.${string}`>, string> =
   'account.profile.phoneHint':
     'Optional. Used by the Admin to reach you about scheduling.',
   'account.profile.saved': 'Profile updated.',
+
+  'account.avatar.title': 'Profile photo',
+  'account.avatar.description':
+    'This photo appears in the sidebar corner, replacing the initials of your name.',
+  'account.avatar.upload': 'Choose photo',
+  'account.avatar.changePhoto': 'Change profile photo',
+  'account.avatar.replace': 'Replace photo',
+  'account.avatar.remove': 'Remove photo',
+  'account.avatar.uploading': 'Processing…',
+  'account.avatar.hint':
+    'PNG or JPG, up to 2 MB. Images are resized automatically, so a photo straight from your phone camera is fine.',
+  'account.avatar.unreadable':
+    'This file could not be read as an image. Try another photo (PNG or JPG).',
+  'account.avatar.saved': 'Profile photo updated.',
+  'account.avatar.removed': 'Profile photo removed.',
+  'account.avatar.footer':
+    'Only you can see this photo — staff and other customers cannot.',
+  'account.avatar.removeTitle': 'Remove profile photo?',
+  'account.avatar.removeBody':
+    'The photo will be deleted and the avatar will show your initials again. This cannot be undone.',
+  'account.avatar.removeConfirm': 'Remove photo',
+  'account.avatar.cancel': 'Cancel',
 
   'account.email.title': 'Email',
   'account.email.description':
@@ -42,7 +67,8 @@ export const account: Record<Extract<MessageKey, `account.${string}`>, string> =
   'account.password.savedRevoked':
     'Password updated. {count} other devices were signed out.',
   'account.password.currentMissing': 'Enter your current password.',
-  'account.password.tooShort': 'The new password must be at least 7 characters.',
+  'account.password.tooShort':
+    'The new password must be at least 7 characters.',
   'account.password.same': 'The new password is the same as the current one.',
   'account.password.mismatch': 'The two new passwords do not match.',
 

@@ -46,6 +46,7 @@ const sessionUser: SessionUser = {
   name: 'Admin Tes',
   email: 'admin@test.local',
   phone: null,
+  avatarUrl: null,
   role: 'ADMIN',
   customerId: null,
   customerName: null,

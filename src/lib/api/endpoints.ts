@@ -67,6 +67,16 @@ export function updateProfile(payload: { name?: string; phone?: string }) {
   return patchData<AccountProfile>('/account/profile', payload)
 }
 
+/**
+ * Simpan atau hapus foto profil.
+ *
+ * Berkasnya diunggah lebih dulu lewat `uploadAvatar`, lalu URL-nya dikirim ke
+ * sini — sama seperti logo dan denah. `null` menghapus foto.
+ */
+export function updateAccountAvatar(payload: { avatarUrl: string | null }) {
+  return patchData<AccountProfile>('/account/avatar', payload)
+}
+
 export function updateAccountEmail(payload: {
   email: string
   currentPassword: string
@@ -156,6 +166,11 @@ export async function uploadLoginCover(file: Blob) {
 /** Logo aplikasi. Batas dan aturan tipenya sama dengan gambar panel. */
 export async function uploadAppLogo(file: Blob) {
   return uploadImage('/uploads/logo', file)
+}
+
+/** Foto profil. Satu-satunya unggahan yang boleh dilakukan semua peran. */
+export async function uploadAvatar(file: Blob) {
+  return uploadImage('/uploads/avatar', file)
 }
 
 async function uploadImage(path: string, file: Blob) {

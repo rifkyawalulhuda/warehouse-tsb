@@ -3,8 +3,9 @@ import { BadgeCheck, ChevronsUpDown, LogOut } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth-store'
 import { roleLabels } from '@/lib/format'
 import { useT } from '@/lib/i18n'
+import { initials } from '@/lib/initials'
 import useDialogState from '@/hooks/use-dialog-state'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,14 +33,6 @@ type NavUserProps = {
   }
 }
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('')
-}
-
 export function NavUser({ user }: NavUserProps) {
   const { isMobile } = useSidebar()
   const [open, setOpen] = useDialogState()
@@ -57,6 +50,7 @@ export function NavUser({ user }: NavUserProps) {
                 className='data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground'
               >
                 <Avatar className='h-8 w-8 rounded-lg'>
+                  {user.avatar && <AvatarImage src={user.avatar} alt='' />}
                   <AvatarFallback className='rounded-lg'>
                     {initials(user.name)}
                   </AvatarFallback>
@@ -83,6 +77,7 @@ export function NavUser({ user }: NavUserProps) {
               <DropdownMenuLabel className='p-0 font-normal'>
                 <div className='flex items-center gap-2 px-1 py-1.5 text-start text-sm'>
                   <Avatar className='h-8 w-8 rounded-lg'>
+                    {user.avatar && <AvatarImage src={user.avatar} alt='' />}
                     <AvatarFallback className='rounded-lg'>
                       {initials(user.name)}
                     </AvatarFallback>

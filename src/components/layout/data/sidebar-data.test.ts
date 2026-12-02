@@ -69,6 +69,23 @@ describe('menu samping per peran', () => {
     })
     expect(admin.user.company).toBeUndefined()
   })
+
+  it('meneruskan foto profil ke kartu pengguna, dan string kosong bila belum ada', () => {
+    const withPhoto = buildSidebarData('CUSTOMER', {
+      name: 'Budi Santoso',
+      email: 'budi@sinarjaya.co.id',
+      avatar: '/api/uploads/avatar-1-abcd1234.png',
+    })
+    expect(withPhoto.user.avatar).toBe('/api/uploads/avatar-1-abcd1234.png')
+
+    // NavUser memakai `avatar` sebagai penanda ada/tidaknya gambar, jadi
+    // nilainya harus string kosong — bukan undefined — saat belum diisi.
+    const withoutPhoto = buildSidebarData('ADMIN', {
+      name: 'Admin Gudang',
+      email: 'admin@warehouse.test',
+    })
+    expect(withoutPhoto.user.avatar).toBe('')
+  })
 })
 
 describe('penanda persetujuan di menu', () => {

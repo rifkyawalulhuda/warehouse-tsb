@@ -51,6 +51,8 @@ export type AccountProfile = {
   name: string
   email: string
   phone: string | null
+  /** Foto profil (`/api/uploads/avatar-...`); null berarti tampilkan inisial. */
+  avatarUrl: string | null
   role: Role
   customerName: string | null
   canApproveBooking: boolean
@@ -66,6 +68,8 @@ export type SessionUser = {
   email: string
   /** Nomor HP dari profil; null bila belum diisi. */
   phone: string | null
+  /** Foto profil; null berarti sidebar menampilkan inisial huruf nama. */
+  avatarUrl: string | null
   role: Role
   customerId: string | null
   /** Nama perusahaan pemilik akun; hanya terisi untuk role CUSTOMER. */

@@ -13,6 +13,7 @@ import {
 import { badRequest, conflict } from '../../lib/http-error'
 import { writeAudit } from '../../lib/audit'
 import { revokeOtherSessions } from '../auth/sessions'
+import { removeUploadedFile, uploadedFileName } from '../settings/uploads'
 
 /**
  * Pengaturan Akun — satu-satunya tempat pengguna mengubah datanya sendiri.
@@ -37,6 +38,7 @@ const profileSelect = {
   name: true,
   email: true,
   phone: true,
+  avatarUrl: true,
   role: true,
   canApproveBooking: true,
   createdAt: true,
@@ -60,6 +62,7 @@ async function profilePayload(userId: string) {
     name: user.name,
     email: user.email,
     phone: user.phone,
+    avatarUrl: user.avatarUrl,
     role: user.role,
     customerName: user.customer?.name ?? null,
     canApproveBooking: user.canApproveBooking,
@@ -118,6 +121,66 @@ accountRouter.patch('/profile', async (req, res, next) => {
     // Nama dan nomor HP sengaja tidak masuk audit log — sama seperti jalur
     // Admin di /api/users: keduanya sering dikoreksi dan bukan perubahan hak
     // akses, jadi mencatatnya hanya membanjiri log.
+    res.json({ data: await profilePayload(userId) })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/**
+ * Foto profil.
+ *
+ * Tidak meminta kata sandi, seperti nama dan nomor HP: foto adalah data
+ * tampilan yang tidak bisa dipakai masuk, dan meminta sandi hanya untuk
+ * mengganti gambar membuat orang membiarkan foto lama yang tidak diinginkan.
+ *
+ * `null` menghapus foto dan mengembalikan inisial huruf. Berkas lama ikut
+ * dihapus supaya folder unggahan tidak menumpuk gambar yang tak lagi dipakai;
+ * kegagalan menghapus tidak menggagalkan penyimpanan — job pembersih harian
+ * akan menyapunya.
+ */
+const avatarSchema = z.object({
+  avatarUrl: z.string().trim().max(300, 'URL foto terlalu panjang').nullable(),
+})
+
+accountRouter.patch('/avatar', async (req, res, next) => {
+  try {
+    const body = parse(avatarSchema, req.body, 'Foto profil')
+    const userId = req.user!.id
+
+    // Hanya berkas foto profil di folder unggahan kita. Tiga hal yang dicegah
+    // sekaligus: URL domain lain (dimuat peramban setiap sidebar dibuka),
+    // jalan keluar folder (`../../`), dan — yang paling mudah terlewat —
+    // menunjuk berkas milik fitur lain. Tanpa syarat awalan `avatar-`, siapa
+    // pun bisa memasang logo aplikasi sebagai fotonya, lalu menghapusnya:
+    // berkas yang tidak lagi dirujuk pengaturan akan hilang dari halaman masuk.
+    const fileName =
+      body.avatarUrl === null ? null : uploadedFileName(body.avatarUrl)
+    if (body.avatarUrl !== null && (fileName === null || !fileName.startsWith('avatar-'))) {
+      throw badRequest('AVATAR_INVALID', 'Foto profil harus diunggah lewat halaman Akun.')
+    }
+
+    const previous = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { avatarUrl: true },
+    })
+
+    await prisma.user.update({ where: { id: userId }, data: { avatarUrl: body.avatarUrl } })
+
+    if (previous.avatarUrl && previous.avatarUrl !== body.avatarUrl) {
+      // Berkas yang sama bisa dirujuk akun lain (mis. baris yang diduplikasi);
+      // menghapusnya sebelum dipastikan yatim akan mematahkan foto orang lain.
+      const stillUsed = await prisma.user.count({ where: { avatarUrl: previous.avatarUrl } })
+      if (stillUsed === 0) {
+        try {
+          await removeUploadedFile(previous.avatarUrl)
+        } catch (error) {
+          // eslint-disable-next-line no-console
+          console.error('[account] gagal menghapus foto profil lama', error)
+        }
+      }
+    }
+
     res.json({ data: await profilePayload(userId) })
   } catch (error) {
     next(error)

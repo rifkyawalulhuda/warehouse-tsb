@@ -12,7 +12,14 @@ import { forbidden, HttpError, unauthorized } from '../lib/http-error'
  */
 export type RequestUser = Pick<
   User,
-  'id' | 'name' | 'email' | 'phone' | 'role' | 'customerId' | 'canApproveBooking'
+  | 'id'
+  | 'name'
+  | 'email'
+  | 'phone'
+  | 'avatarUrl'
+  | 'role'
+  | 'customerId'
+  | 'canApproveBooking'
 > & { customerName: string | null }
 
 declare global {
@@ -38,6 +45,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
         name: true,
         email: true,
         phone: true,
+        avatarUrl: true,
         role: true,
         customerId: true,
         isActive: true,
@@ -52,6 +60,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       name: user.name,
       email: user.email,
       phone: user.phone,
+      avatarUrl: user.avatarUrl,
       role: user.role,
       customerId: user.customerId,
       customerName: user.customer?.name ?? null,

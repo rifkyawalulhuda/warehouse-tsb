@@ -1,8 +1,8 @@
+import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { userEvent } from 'vitest/browser'
-import { describe, expect, it, vi } from 'vitest'
-import type { ReactNode } from 'react'
 import type { AccountProfile } from '@/lib/api/types'
 import { AccountPage } from './index'
 
@@ -26,6 +26,8 @@ vi.mock('@/lib/api/endpoints', () => ({
   updateProfile: (...args: unknown[]) => updateProfile(...args),
   updateAccountEmail: (...args: unknown[]) => updateAccountEmail(...args),
   updateAccountPassword: (...args: unknown[]) => updateAccountPassword(...args),
+  updateAccountAvatar: vi.fn(),
+  uploadAvatar: vi.fn(),
   revokeOtherSessions: (...args: unknown[]) => revokeOtherSessions(...args),
 }))
 
@@ -35,6 +37,7 @@ function makeProfile(overrides: Partial<AccountProfile> = {}): AccountProfile {
     name: 'Siti Nurhaliza',
     email: 'siti@gudang-nusantara.co.id',
     phone: '0812 3456 7890',
+    avatarUrl: null,
     role: 'ADMIN',
     customerName: null,
     canApproveBooking: true,
@@ -76,7 +79,9 @@ async function saveButtonOf(
 
 describe('Pengaturan Akun', () => {
   it('menonaktifkan simpan profil sampai ada perubahan, lalu mengirim nilai terpangkas', async () => {
-    updateProfile.mockResolvedValue(makeProfile({ name: 'Siti N.', phone: null }))
+    updateProfile.mockResolvedValue(
+      makeProfile({ name: 'Siti N.', phone: null })
+    )
     const screen = await mount(makeProfile())
 
     const save = await saveButtonOf(screen, 'Profil')
@@ -102,7 +107,10 @@ describe('Pengaturan Akun', () => {
   it('menolak email yang tidak sama tanpa memanggil server', async () => {
     const screen = await mount(makeProfile())
 
-    await userEvent.type(screen.getByLabelText('Email baru', { exact: true }), 'baru@gudang.id')
+    await userEvent.type(
+      screen.getByLabelText('Email baru', { exact: true }),
+      'baru@gudang.id'
+    )
     await userEvent.type(
       screen.getByLabelText('Ulangi email baru', { exact: true }),
       'baru@gudang.com'

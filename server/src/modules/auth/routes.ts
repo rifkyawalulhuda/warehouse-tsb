@@ -122,6 +122,10 @@ function publicUser(user: RequestUser) {
     // profil bisa terisi tanpa endpoint tambahan; bukan data sensitif dan
     // memang milik orang yang sedang masuk.
     phone: user.phone,
+    // Foto profil milik akun yang sedang masuk. Ikut di sini karena sidebar
+    // dan halaman Akun memakainya; staf tidak pernah menerimanya untuk akun
+    // lain, jadi tidak ada foto orang lain yang bocor lewat jalur ini.
+    avatarUrl: user.avatarUrl,
     role: user.role,
     customerId: user.customerId,
     // Nama perusahaan milik akun customer. Layar customer memakainya untuk
@@ -160,6 +164,7 @@ authRouter.post('/login', loginLimiter, async (req, res, next) => {
         name: user.name,
         email: user.email,
         phone: user.phone,
+        avatarUrl: user.avatarUrl,
         role: user.role,
         customerId: user.customerId,
         customerName: user.customer?.name ?? null,
@@ -200,6 +205,7 @@ authRouter.post('/refresh', async (req, res, next) => {
         name: user.name,
         email: user.email,
         phone: user.phone,
+        avatarUrl: user.avatarUrl,
         role: user.role,
         customerId: user.customerId,
         customerName: user.customer?.name ?? null,

@@ -132,6 +132,11 @@ model User {
   /// Memberi hak approve ke non-ADMIN. Role ADMIN selalu berhak tanpa flag ini.
   canApproveBooking  Boolean @default(false) @map("can_approve_booking")
 
+  /// Foto profil. Berkasnya di folder unggahan (`/api/uploads/avatar-...`);
+  /// NULL berarti tampilkan inisial huruf nama. Hanya pemilik akun yang
+  /// melihatnya — staf tidak pernah menerima kolom ini untuk akun lain.
+  avatarUrl          String?  @map("avatar_url") @db.VarChar(300)
+
   /// Perusahaan tempat akun CUSTOMER ini bekerja. Wajib untuk CUSTOMER,
   /// NULL untuk Admin/Security/Checker.
   customerId String?  @map("customer_id") @db.Uuid

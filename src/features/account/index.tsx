@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Main } from '@/components/layout/main'
 import { PageHeader } from '@/components/page-header'
 import { ErrorBlock, LoadingBlock } from '@/components/query-state'
+import { AvatarSection } from './avatar-section'
 import { EmailSection } from './email-section'
 import { PasswordSection } from './password-section'
 import { ProfileSection } from './profile-section'
@@ -51,7 +52,9 @@ export function AccountPage() {
                 <span className='text-muted-foreground/80'>
                   {t('account.role')}
                 </span>
-                <Badge variant='secondary'>{roleLabels[account.data.role]}</Badge>
+                <Badge variant='secondary'>
+                  {roleLabels[account.data.role]}
+                </Badge>
               </span>
               {account.data.customerName && (
                 <span className='flex items-center gap-2'>
@@ -74,6 +77,7 @@ export function AccountPage() {
             </div>
           </section>
 
+          <AvatarSection profile={account.data} />
           <ProfileSection profile={account.data} />
           <EmailSection profile={account.data} />
           <PasswordSection />

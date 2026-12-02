@@ -137,12 +137,12 @@ export function navGroupsForRole(role: Role | null): NavGroup[] {
  */
 export function buildSidebarData(
   role: Role | null,
-  user: { name: string; email: string; company?: string },
+  user: { name: string; email: string; company?: string; avatar?: string },
   options: { pendingApprovals?: number } = {}
 ): SidebarData {
   const pending = options.pendingApprovals ?? 0
   return {
-    user: { ...user, avatar: '' },
+    user: { ...user, avatar: user.avatar ?? '' },
     teams: [],
     navGroups: navGroupsForRole(role).map((group) => ({
       ...group,

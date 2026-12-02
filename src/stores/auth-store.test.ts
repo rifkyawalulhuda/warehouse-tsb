@@ -11,6 +11,7 @@ const sampleUser: SessionUser = {
   name: 'Budi',
   email: 'budi@example.com',
   phone: null,
+  avatarUrl: null,
   role: 'CUSTOMER',
   customerId: 'c1',
   canApproveBooking: false,

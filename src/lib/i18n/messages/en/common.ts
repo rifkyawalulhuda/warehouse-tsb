@@ -53,6 +53,7 @@ export const common: Record<keyof typeof idCommon, string> = {
   'error.UPLOAD_EMPTY': 'The image file is empty.',
   'error.UPLOAD_TOO_LARGE': 'Image must be 2 MB or smaller.',
   'error.UPLOAD_TYPE': 'Image must be PNG or JPG.',
+  'error.AVATAR_INVALID': 'Profile photo must be uploaded from this page.',
   'error.INVALID_CREDENTIALS':
     'Email or password does not match. Check it again, or ask the warehouse Admin if you are sure this account is registered.',
   'error.TOO_MANY_REQUESTS':

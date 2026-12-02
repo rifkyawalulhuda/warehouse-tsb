@@ -1,7 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { existsSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import request from 'supertest'
 import { PrismaClient } from '@prisma/client'
 import { createApp } from '../src/app'
+import { UPLOAD_PATH, uploadsDir } from '../src/modules/settings/uploads'
 import { loginCookie, resetDatabase, seedBase, TEST_PASSWORD } from './helpers'
 
 const prisma = new PrismaClient()
@@ -9,6 +13,9 @@ const app = createApp()
 
 /** Kata sandi yang jelas bukan milik akun mana pun di seed. */
 const WRONG_PASSWORD = 'salah-sekali-123'
+
+/** Tanda tangan PNG yang cukup untuk lolos `sniff()`. */
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])
 
 beforeEach(async () => {
   await resetDatabase(prisma)
@@ -217,6 +224,134 @@ describe('ganti kata sandi', () => {
       .post('/api/auth/login')
       .send({ email: 'admin@test.local', password: NEW_PASSWORD })
     expect(relogin.status).toBe(200)
+  })
+})
+
+describe('foto profil', () => {
+  /** Berkas unggahan dibuat nyata di disk: yang diuji adalah jejaknya. */
+  async function writeUpload(name: string): Promise<string> {
+    await mkdir(uploadsDir(), { recursive: true })
+    const path = join(uploadsDir(), name)
+    await writeFile(path, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    return path
+  }
+
+  function url(name: string) {
+    return `${UPLOAD_PATH}/${name}`
+  }
+
+  it('customer bisa mengunggah foto dan foto itu ikut di /auth/me', async () => {
+    const cookie = await loginCookie(app, 'customer1@test.local')
+
+    const upload = await request(app)
+      .put('/api/uploads/avatar')
+      .set('Cookie', cookie)
+      .set('Content-Type', 'image/png')
+      .send(PNG)
+
+    // Satu-satunya rute unggahan untuk semua peran: customer harus lolos,
+    // bukan ditolak 403 seperti rute logo.
+    expect(upload.status).toBe(200)
+    const avatarUrl = upload.body.data.url as string
+    expect(avatarUrl).toMatch(/^\/api\/uploads\/avatar-\d+-[0-9a-f]{8}\.png$/)
+
+    const saved = await request(app)
+      .patch('/api/account/avatar')
+      .set('Cookie', cookie)
+      .send({ avatarUrl })
+
+    expect(saved.status).toBe(200)
+    expect(saved.body.data.avatarUrl).toBe(avatarUrl)
+
+    // Sidebar menggambar dari sesi, jadi foto harus ikut di /auth/me.
+    const me = await request(app).get('/api/auth/me').set('Cookie', cookie)
+    expect(me.body.data.avatarUrl).toBe(avatarUrl)
+  })
+
+  it('mengganti foto menghapus berkas lama, menghapus foto mengembalikan inisial', async () => {
+    const cookie = await loginCookie(app, 'customer1@test.local')
+    const oldFile = await writeUpload('avatar-lama.png')
+    const newFile = await writeUpload('avatar-baru.png')
+
+    await request(app)
+      .patch('/api/account/avatar')
+      .set('Cookie', cookie)
+      .send({ avatarUrl: url('avatar-lama.png') })
+    expect(existsSync(oldFile)).toBe(true)
+
+    const replaced = await request(app)
+      .patch('/api/account/avatar')
+      .set('Cookie', cookie)
+      .send({ avatarUrl: url('avatar-baru.png') })
+
+    expect(replaced.status).toBe(200)
+    expect(existsSync(oldFile)).toBe(false)
+    expect(existsSync(newFile)).toBe(true)
+
+    const cleared = await request(app)
+      .patch('/api/account/avatar')
+      .set('Cookie', cookie)
+      .send({ avatarUrl: null })
+
+    expect(cleared.status).toBe(200)
+    expect(cleared.body.data.avatarUrl).toBeNull()
+    expect(existsSync(newFile)).toBe(false)
+  })
+
+  it('menolak URL di luar folder unggahan tanpa menyentuh database', async () => {
+    const cookie = await loginCookie(app, 'customer1@test.local')
+
+    const response = await request(app)
+      .patch('/api/account/avatar')
+      .set('Cookie', cookie)
+      .send({ avatarUrl: 'https://contoh.test/foto.png' })
+
+    expect(response.status).toBe(400)
+    expect(response.body.error.code).toBe('AVATAR_INVALID')
+
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { email: 'customer1@test.local' },
+    })
+    expect(user.avatarUrl).toBeNull()
+  })
+
+  it('menolak berkas unggahan milik fitur lain, bukan hanya domain lain', async () => {
+    const cookie = await loginCookie(app, 'customer1@test.local')
+    const logo = await writeUpload('app-logo-1-abcd1234.png')
+
+    // Tanpa syarat awalan `avatar-`, logo aplikasi bisa dipasang sebagai foto
+    // lalu dihapus saat diganti — halaman masuk kehilangan logonya.
+    const response = await request(app)
+      .patch('/api/account/avatar')
+      .set('Cookie', cookie)
+      .send({ avatarUrl: url('app-logo-1-abcd1234.png') })
+
+    expect(response.status).toBe(400)
+    expect(response.body.error.code).toBe('AVATAR_INVALID')
+    expect(existsSync(logo)).toBe(true)
+  })
+
+  it('tidak menghapus berkas yang masih dipakai akun lain', async () => {
+    const first = await loginCookie(app, 'customer1@test.local')
+    const second = await loginCookie(app, 'customer2@test.local')
+    const shared = await writeUpload('avatar-bersama.png')
+
+    for (const cookie of [first, second]) {
+      await request(app)
+        .patch('/api/account/avatar')
+        .set('Cookie', cookie)
+        .send({ avatarUrl: url('avatar-bersama.png') })
+    }
+
+    const cleared = await request(app)
+      .patch('/api/account/avatar')
+      .set('Cookie', first)
+      .send({ avatarUrl: null })
+
+    // Satu URL bisa dirujuk dua baris; menghapus berkasnya atas nama satu akun
+    // akan mematahkan foto akun lain tanpa galat apa pun.
+    expect(cleared.status).toBe(200)
+    expect(existsSync(shared)).toBe(true)
   })
 })
 

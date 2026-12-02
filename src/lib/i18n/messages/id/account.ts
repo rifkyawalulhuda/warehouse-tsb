@@ -26,6 +26,28 @@ export const account = {
     'Opsional. Dipakai Admin bila perlu menghubungi Anda soal jadwal.',
   'account.profile.saved': 'Profil diperbarui.',
 
+  'account.avatar.title': 'Foto profil',
+  'account.avatar.description':
+    'Foto ini tampil di pojok sidebar, menggantikan inisial huruf nama Anda.',
+  'account.avatar.upload': 'Pilih foto',
+  'account.avatar.changePhoto': 'Ganti foto profil',
+  'account.avatar.replace': 'Ganti foto',
+  'account.avatar.remove': 'Hapus foto',
+  'account.avatar.uploading': 'Memproses…',
+  'account.avatar.hint':
+    'PNG atau JPG, maksimal 2 MB. Gambar diperkecil otomatis, jadi foto dari kamera HP boleh langsung dipilih.',
+  'account.avatar.unreadable':
+    'Berkas ini tidak bisa dibaca sebagai gambar. Coba foto lain (PNG atau JPG).',
+  'account.avatar.saved': 'Foto profil diperbarui.',
+  'account.avatar.removed': 'Foto profil dihapus.',
+  'account.avatar.footer':
+    'Hanya Anda yang melihat foto ini — staf dan customer lain tidak.',
+  'account.avatar.removeTitle': 'Hapus foto profil?',
+  'account.avatar.removeBody':
+    'Foto akan dihapus dan avatar kembali menampilkan inisial huruf nama Anda. Tindakan ini tidak bisa dibatalkan.',
+  'account.avatar.removeConfirm': 'Hapus foto',
+  'account.avatar.cancel': 'Batal',
+
   'account.email.title': 'Email',
   'account.email.description':
     'Email ini dipakai untuk masuk. Setelah diganti, perangkat lain yang masih masuk ke akun ini akan dikeluarkan.',

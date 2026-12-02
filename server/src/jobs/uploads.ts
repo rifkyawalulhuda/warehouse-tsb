@@ -22,18 +22,23 @@ const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000
  * Menghapus berkas di folder unggahan yang tidak dirujuk database dan sudah
  * melewati tenggang.
  *
- * Folder yang sama menyimpan tiga jenis berkas: gambar panel halaman masuk,
- * logo aplikasi, dan denah gudang. Dua yang pertama hidup di baris pengaturan,
- * denah di `warehouses.map_image_url` — satu baris per gudang. Daftar rujukan
- * harus memuat ketiganya: berkas yang lupa didaftarkan akan dianggap yatim dan
- * dihapus, sementara URL-nya tetap disajikan ke tiket supir dan peta langsung.
+ * Folder yang sama menyimpan empat jenis berkas: gambar panel halaman masuk,
+ * logo aplikasi, denah gudang, dan foto profil pengguna. Tiga yang pertama
+ * hidup di baris pengaturan dan `warehouses.map_image_url`, foto profil di
+ * `users.avatar_url`. Daftar rujukan harus memuat keempatnya: berkas yang lupa
+ * didaftarkan akan dianggap yatim dan dihapus, sementara URL-nya tetap
+ * disajikan ke tiket supir, peta langsung, dan sidebar pemiliknya.
  */
 export async function pruneOrphanUploads(now: Date = new Date()): Promise<string[]> {
-  const [settings, maps] = await Promise.all([
+  const [settings, maps, avatars] = await Promise.all([
     getSettings(),
     prisma.warehouse.findMany({
       where: { mapImageUrl: { not: null } },
       select: { mapImageUrl: true },
+    }),
+    prisma.user.findMany({
+      where: { avatarUrl: { not: null } },
+      select: { avatarUrl: true },
     }),
   ])
 
@@ -42,6 +47,7 @@ export async function pruneOrphanUploads(now: Date = new Date()): Promise<string
       uploadedFileName(settings.loginCoverUrl),
       uploadedFileName(settings.appLogoUrl),
       ...maps.map((warehouse) => uploadedFileName(warehouse.mapImageUrl)),
+      ...avatars.map((user) => uploadedFileName(user.avatarUrl)),
     ].filter((name): name is string => name !== null)
   )
 

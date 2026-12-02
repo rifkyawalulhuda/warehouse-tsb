@@ -50,6 +50,7 @@ export const common = {
   'error.UPLOAD_EMPTY': 'Berkas gambar kosong.',
   'error.UPLOAD_TOO_LARGE': 'Gambar maksimal 2 MB.',
   'error.UPLOAD_TYPE': 'Gambar harus PNG atau JPG.',
+  'error.AVATAR_INVALID': 'Foto profil harus diunggah dari halaman ini.',
   'error.INVALID_CREDENTIALS':
     'Email atau kata sandi tidak cocok. Periksa kembali, atau hubungi Admin gudang kalau Anda yakin akun ini sudah terdaftar.',
   'error.TOO_MANY_REQUESTS':

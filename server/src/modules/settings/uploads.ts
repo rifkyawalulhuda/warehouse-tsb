@@ -220,3 +220,13 @@ uploadsRouter.put(
   rawMapImage,
   handleUpload('warehouse-map', MAX_MAP_BYTES)
 )
+
+/**
+ * `PUT /api/uploads/avatar` — foto profil.
+ *
+ * Satu-satunya rute unggahan yang terbuka untuk semua peran yang sudah masuk:
+ * foto profil bukan pengaturan gudang, dan setiap orang berhak memasang
+ * fotonya sendiri. Klien memperkecil gambar ke 512 px sebelum mengirim, jadi
+ * batas 2 MB yang sama dengan logo sudah lebih dari cukup.
+ */
+uploadsRouter.put('/avatar', requireAuth, rawImage, handleUpload('avatar'))
