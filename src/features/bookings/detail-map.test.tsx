@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { userEvent } from 'vitest/browser'
 import type { Booking, WarehouseMap } from '@/lib/api/types'
 import { BookingDetail } from './detail'
 
@@ -79,7 +80,9 @@ function makeBooking(overrides: Partial<Booking> = {}): Booking {
 }
 
 const map: WarehouseMap = {
-  mapImageUrl: '/api/uploads/x.png',
+  mapImageUrl: `data:image/svg+xml;utf8,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"></svg>'
+  )}`,
   pinScale: 100,
   dockMapPoint: { dockCode: 'A1', x: 0.5, y: 0.5 },
   docks: [
@@ -107,6 +110,15 @@ async function mount(booking: Booking, mapData: WarehouseMap | null) {
 describe('Denah di detail booking', () => {
   it('menampilkan denah setelah dock ditugaskan dan punya titik', async () => {
     const screen = await mount(makeBooking(), map)
+    // Kartunya tertutup secara bawaan; denah baru dimuat setelah dibuka.
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: /Denah gudang/ }).elements().length
+      ).toBe(1)
+    )
+    expect(screen.getByAltText('Denah gudang').elements().length).toBe(0)
+
+    await userEvent.click(screen.getByRole('button', { name: /Denah gudang/ }))
     await vi.waitFor(() =>
       expect(screen.getByAltText('Denah gudang').elements().length).toBe(1)
     )
@@ -120,7 +132,9 @@ describe('Denah di detail booking', () => {
       expect(screen.getByText('TSB-20261110-001').elements().length).toBe(1)
     )
     expect(fetchBookingMap).not.toHaveBeenCalled()
-    expect(screen.getByAltText('Denah gudang').elements().length).toBe(0)
+    expect(
+      screen.getByRole('button', { name: /Denah gudang/ }).elements().length
+    ).toBe(0)
   })
 
   it('tidak menampilkan blok kosong bila server mengirim null', async () => {
@@ -129,6 +143,8 @@ describe('Denah di detail booking', () => {
     await vi.waitFor(() =>
       expect(screen.getByText('TSB-20261110-001').elements().length).toBe(1)
     )
-    expect(screen.getByAltText('Denah gudang').elements().length).toBe(0)
+    expect(
+      screen.getByRole('button', { name: /Denah gudang/ }).elements().length
+    ).toBe(0)
   })
 })
