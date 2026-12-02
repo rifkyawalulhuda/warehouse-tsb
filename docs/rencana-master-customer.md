@@ -261,7 +261,7 @@ Action lama `USER_APPROVAL_FLAGS_CHANGED` kini hanya mencakup `canApproveBooking
 | `DELETE` | `/api/customers/:id` | ADMIN |
 | `POST` | `/api/customers/:id/users` | ADMIN |
 | `PATCH` | `/api/customers/:id/users/:userId` | ADMIN |
-| `GET` | `/api/customers/options` | staf (untuk filter laporan) |
+| `GET` | `/api/customers/options` | ADMIN, CHECKER (untuk filter laporan) |
 
 ### 5.2 Berubah
 
@@ -424,7 +424,9 @@ dokumen ini.
    memakainya setelah booking memakai `customers.name`.
 2. **`GET /api/customers` tetap ADMIN-only.** Checker sudah mendapat nama perusahaan lewat
    `booking.customer.name`. Ditambahkan `GET /api/customers/options` (tanpa kontak) untuk dropdown
-   filter laporan, terbuka bagi semua staf yang login.
+   filter laporan, terbuka bagi ADMIN dan CHECKER — peran yang memang membuka layar laporan.
+   Akun CUSTOMER dan GATE_OFFICER ditolak: keduanya punya sesi sah tetapi tidak punya layar
+   laporan, sehingga direktori perusahaan bukan bahan yang mereka butuhkan.
 3. **Kode memakai `MAX`, bukan `COUNT`.** Nomor tidak pernah dipakai ulang setelah penghapusan,
    sehingga kode customer tidak pernah menunjuk dua entitas berbeda di riwayat percakapan.
 

@@ -325,6 +325,30 @@ describe('GET /master/warehouses/:id/map', () => {
     const res = await request(app).get('/api/master/warehouses/99999/map').set('Cookie', adminCookie)
     expect(res.status).toBe(404)
   })
+
+  /**
+   * Denah + seluruh dock adalah payload editor Admin. Customer mengenal denah
+   * lewat `/api/map/:warehouseId` yang memeriksa aturan gudangnya, jadi id di
+   * path di sini tidak boleh menjadi cara membaca gudang lain.
+   */
+  it('menolak customer membaca denah dan dock sebuah gudang', async () => {
+    await setMap('/api/uploads/warehouse-map-1-aaaa.png')
+
+    const res = await request(app)
+      .get(`/api/master/warehouses/${warehouseId}/map`)
+      .set('Cookie', customerCookie)
+
+    expect(res.status).toBe(403)
+    expect(res.body.data).toBeUndefined()
+    expect(JSON.stringify(res.body)).not.toContain('warehouse-map-1-aaaa.png')
+  })
+
+  it('menolak customer pada id gudang mana pun, bukan hanya gudang lain', async () => {
+    for (const id of [warehouseId, 99999]) {
+      const res = await request(app).get(`/api/master/warehouses/${id}/map`).set('Cookie', customerCookie)
+      expect(res.status).toBe(403)
+    }
+  })
 })
 
 describe('ticket map payload', () => {

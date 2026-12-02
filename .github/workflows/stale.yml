@@ -13,7 +13,11 @@ jobs:
       pull-requests: write
 
     steps:
-    - uses: actions/stale@v5
+    # Dipin ke commit SHA penuh, bukan tag `v5` yang bisa dipindahkan: token
+    # di bawah punya issues:write dan pull-requests:write, jadi kode penerima
+    # token harus terikat ke isi yang sudah ditinjau (lihat temuan
+    # hsf_dd7b2b8488709cf32e95c719). Perbarui pin lewat Dependabot.
+    - uses: actions/stale@f7176fd3007623b69d27091f9b9d4ab7995f0a06 # v5.2.1
       with:
         repo-token: ${{ secrets.GITHUB_TOKEN }}
         days-before-issue-stale: 120

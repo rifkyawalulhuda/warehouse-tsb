@@ -127,6 +127,33 @@ describe('manajemen pengguna', () => {
     expect(same.body.data.name).toBe('Petugas Diperbarui')
   })
 
+  // Flag approve adalah wewenang staf. Jalur inilah yang sah untuk memberikannya,
+  // dan satu-satunya yang tersisa setelah Master Data Customer menolaknya.
+  it('mengizinkan Admin memberi hak approve ke akun staf non-Admin', async () => {
+    const { admin, checker } = await seedBase(prisma)
+    const cookie = await loginCookie(app, admin.email)
+
+    const response = await request(app)
+      .patch(`/api/users/${checker.id}`)
+      .set('Cookie', cookie)
+      .send({ canApproveBooking: true })
+
+    expect(response.status).toBe(200)
+    expect(response.body.data.canApproveBooking).toBe(true)
+
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: checker.id } })
+    expect(after.canApproveBooking).toBe(true)
+
+    // Admin sudah berhak tanpa flag; mengirimkannya harus ditolak, bukan
+    // diterima sebagai isian yang tidak berefek.
+    const onAdmin = await request(app)
+      .patch(`/api/users/${admin.id}`)
+      .set('Cookie', cookie)
+      .send({ canApproveBooking: true })
+    expect(onAdmin.status).toBe(400)
+    expect(onAdmin.body.error.code).toBe('FLAG_NOT_APPLICABLE')
+  })
+
   it('mengganti password akun staf', async () => {
     const { admin, checker } = await seedBase(prisma)
     const cookie = await loginCookie(app, admin.email)

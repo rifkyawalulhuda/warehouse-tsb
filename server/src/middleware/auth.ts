@@ -99,11 +99,17 @@ export function requireExactRole(...roles: Role[]) {
  *
  * Role ADMIN selalu berhak tanpa flag, sehingga gudang tidak kehilangan
  * kemampuan memutuskan hanya karena lupa menyalakan flag. Flag
- * `can_approve_booking` hanya MENAMBAH hak ke peran lain (mis. satu Gate
+ * `can_approve_booking` hanya MENAMBAH hak ke peran staf lain (mis. satu Gate
  * Officer tepercaya sebagai backup saat Admin tidak masuk).
+ *
+ * Akun CUSTOMER tidak pernah berhak, sekalipun barisnya membawa flag: antrean
+ * ini memuat booking semua perusahaan, jadi flag pada akun customer bukan
+ * wewenang yang sah. Syarat peran di sini juga menutup baris lama yang
+ * terlanjur diberi flag sebelum jalur penulisannya ditutup.
  */
 export function requireApprover(req: Request, _res: Response, next: NextFunction) {
   if (!req.user) return next(unauthorized())
-  if (req.user.role === 'ADMIN' || req.user.canApproveBooking) return next()
+  if (req.user.role === 'ADMIN') return next()
+  if (req.user.role !== 'CUSTOMER' && req.user.canApproveBooking) return next()
   next(forbidden())
 }

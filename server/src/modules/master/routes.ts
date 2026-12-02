@@ -129,8 +129,16 @@ async function assertWarehouseExists(warehouseId: number): Promise<void> {
 /**
  * Daftar gudang hanya dipakai sebagai sumber pilihan di Master Data Dock.
  * Kuota dan laporan tidak membedakan gudang — lihat catatan di schema.prisma.
+ *
+ * Baris gudang membawa kolom denah (`mapImageUrl`, `mapAnnotations`,
+ * `mapPinScale`, `mapPointsStale`), dan gambar denah disajikan sebagai berkas
+ * statis publik — URL-nya sendiri sudah cukup untuk membukanya. Karena itu
+ * daftar ini dibatasi Admin seperti `/docks` dan `/warehouses/:id/map`:
+ * ketiga pembacanya (Master Data, Denah Langsung, dan tab Customer) adalah
+ * layar Admin. Customer mengenal gudang lewat `/api/map`, yang hanya
+ * mengembalikan id, nama, dan `hasMap` sesuai aturan gudangnya.
  */
-masterRouter.get('/warehouses', async (_req, res, next) => {
+masterRouter.get('/warehouses', requireExactRole('ADMIN'), async (_req, res, next) => {
   try {
     const warehouses = await prisma.warehouse.findMany({
       orderBy: [{ isActive: 'desc' }, { id: 'asc' }],
@@ -208,8 +216,17 @@ masterRouter.patch('/warehouses/:id', requireExactRole('ADMIN'), async (req, res
 
 /* --------------------------- Denah gudang ----------------------- */
 
-/** `GET /api/master/warehouses/:id/map` — denah + semua dock, untuk editor Admin. */
-masterRouter.get('/warehouses/:id/map', async (req, res, next) => {
+/**
+ * `GET /api/master/warehouses/:id/map` — denah + semua dock, untuk editor Admin.
+ *
+ * Payload ini memuat gambar denah, anotasi, skala pin, dan seluruh dock
+ * gudang, jadi ia dibatasi Admin seperti `/docks`: satu-satunya pembacanya
+ * adalah layar Master Data yang memang Admin. Customer mengenal denah lewat
+ * `/api/map/:warehouseId`, yang lebih dulu memeriksa aturan gudang customer
+ * sehingga gudang yang tidak boleh ia pakai dijawab 403. Tanpa batas di sini,
+ * id di path cukup diganti untuk membaca denah gudang tersebut.
+ */
+masterRouter.get('/warehouses/:id/map', requireExactRole('ADMIN'), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     if (!Number.isInteger(id)) throw notFound('Gudang tidak ditemukan')

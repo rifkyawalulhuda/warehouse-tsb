@@ -15,20 +15,29 @@ export const customersRouter = Router()
 customersRouter.use(requireAuth)
 
 /**
- * Daftar ringkas untuk dropdown filter laporan. Terbuka untuk semua staf karena
- * hanya berisi nama; tanpa kontak maupun data akun.
+ * Daftar ringkas untuk dropdown filter laporan.
+ *
+ * Terbuka hanya untuk peran yang memang membuka layar laporan (`/reports`):
+ * ADMIN dan CHECKER. Akun CUSTOMER dan GATE_OFFICER memiliki sesi yang sah
+ * tetapi tidak punya layar laporan — tanpa daftar peran di sini, `requireAuth`
+ * di atasnya berubah jadi otorisasi, dan login saja cukup untuk membaca
+ * direktori seluruh perusahaan beserta kode internalnya.
  */
-customersRouter.get('/options', async (_req, res, next) => {
-  try {
-    const customers = await prisma.customer.findMany({
-      select: { id: true, code: true, name: true },
-      orderBy: { name: 'asc' },
-    })
-    res.json({ data: customers })
-  } catch (error) {
-    next(error)
+customersRouter.get(
+  '/options',
+  requireExactRole('ADMIN', 'CHECKER'),
+  async (_req, res, next) => {
+    try {
+      const customers = await prisma.customer.findMany({
+        select: { id: true, code: true, name: true },
+        orderBy: { name: 'asc' },
+      })
+      res.json({ data: customers })
+    } catch (error) {
+      next(error)
+    }
   }
-})
+)
 
 /* ------------------------------------------------------------------ */
 /* Daftar & detail                                                     */
@@ -475,6 +484,9 @@ const accountUpdateSchema = z
     phone: z.string().trim().max(24).nullable().optional(),
     isActive: z.boolean().optional(),
     password: z.string().min(7, 'Password minimal 7 karakter').optional(),
+    /// Tetap diterima skema supaya permintaan seperti ini bisa ditolak dengan
+    /// pesan yang jelas, bukan diam-diam diabaikan. Nilainya tidak pernah
+    /// ditulis: hak approve tidak berlaku bagi akun customer.
     canApproveBooking: z.boolean().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, 'Tidak ada perubahan')
@@ -489,6 +501,18 @@ customersRouter.patch(
       if (!id || !userId) throw badRequest('INVALID_ID', 'ID tidak valid')
 
       const body = parse(accountUpdateSchema, req.body, 'Akun customer')
+
+      // Hak menyetujui booking membuka antrean semua customer, jadi tidak
+      // pernah boleh menempel pada akun customer. Menolak di sini — bukan
+      // diam-diam mengabaikan — supaya pemanggil API tahu flag itu tidak
+      // berlaku; staf yang butuh flag diatur lewat Master Data Pengguna.
+      if (body.canApproveBooking !== undefined) {
+        throw badRequest(
+          'FLAG_NOT_APPLICABLE',
+          'Akun customer tidak bisa diberi hak menyetujui booking'
+        )
+      }
+
       const user = await prisma.user.findFirst({
         where: { id: userId, customerId: id },
       })
@@ -502,10 +526,6 @@ customersRouter.patch(
         if (taken) throw conflict('EMAIL_TAKEN', 'Email sudah dipakai akun lain')
       }
 
-      const flagsChanged =
-        body.canApproveBooking !== undefined &&
-        body.canApproveBooking !== user.canApproveBooking
-
       const updated = await prisma.$transaction(async (tx) => {
         const result = await tx.user.update({
           where: { id: userId },
@@ -514,9 +534,6 @@ customersRouter.patch(
             ...(emailChanged ? { email: body.email } : {}),
             ...(body.phone !== undefined ? { phone: body.phone } : {}),
             ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-            ...(body.canApproveBooking !== undefined
-              ? { canApproveBooking: body.canApproveBooking }
-              : {}),
             ...(body.password ? { passwordHash: await hashPassword(body.password) } : {}),
           },
           select: {
@@ -533,18 +550,6 @@ customersRouter.patch(
         // Kata sandi baru atau akun yang dimatikan memutus sesi lama akun ini.
         if (body.password || body.isActive === false) {
           await revokeUserSessions(tx, userId)
-        }
-
-        if (flagsChanged) {
-          await writeAudit(
-            {
-              userId: req.user!.id,
-              userRole: req.user!.role,
-              action: 'USER_APPROVAL_FLAGS_CHANGED',
-              meta: { targetUserId: userId, canApproveBooking: result.canApproveBooking },
-            },
-            tx
-          )
         }
 
         // Email adalah identitas login; perubahannya dicatat terpisah dari

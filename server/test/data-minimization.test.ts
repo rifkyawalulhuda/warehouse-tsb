@@ -98,6 +98,40 @@ describe('master data dock', () => {
   })
 })
 
+/**
+ * Baris gudang membawa kolom denah, dan gambar denah disajikan sebagai berkas
+ * statis publik sehingga URL-nya sendiri cukup untuk membukanya. Daftar ini
+ * karena itu hanya untuk Admin — customer mengenal gudang lewat `/api/map`.
+ */
+describe('master data gudang', () => {
+  it('menolak customer membaca daftar gudang beserta kolom denahnya', async () => {
+    const cookie = await loginCookie(app, 'customer1@test.local')
+
+    const response = await request(app).get('/api/master/warehouses').set('Cookie', cookie)
+
+    expect(response.status).toBe(403)
+    expect(JSON.stringify(response.body)).not.toContain('mapImageUrl')
+  })
+
+  it('menolak petugas gerbang yang bukan Admin', async () => {
+    const cookie = await loginCookie(app, 'gate@test.local')
+
+    const response = await request(app).get('/api/master/warehouses').set('Cookie', cookie)
+
+    expect(response.status).toBe(403)
+  })
+
+  it('Admin tetap menerima daftar gudang beserta jumlah docknya', async () => {
+    const cookie = await loginCookie(app, 'admin@test.local')
+
+    const response = await request(app).get('/api/master/warehouses').set('Cookie', cookie)
+
+    expect(response.status).toBe(200)
+    expect(response.body.data.length).toBeGreaterThan(0)
+    expect(response.body.data[0]).toHaveProperty('_count')
+  })
+})
+
 describe('ketersediaan slot yang diterima customer', () => {
   it('menyebut sisa slot tanpa membocorkan kapasitas per blok', async () => {
     const cookie = await loginCookie(app, 'customer1@test.local')

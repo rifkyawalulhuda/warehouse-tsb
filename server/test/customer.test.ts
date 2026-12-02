@@ -312,6 +312,69 @@ describe('akun login di dalam customer', () => {
 
     expect(response.status).toBe(400)
   })
+
+  // Hak approve membuka antrean semua customer, jadi editor akun customer
+  // tidak boleh menuliskannya. Permintaannya ditolak dengan pesan jelas dan
+  // kolomnya tidak berubah — bukan diam-diam diabaikan.
+  it('menolak memberi hak approve pada akun customer', async () => {
+    const alpha = await prisma.customer.findUniqueOrThrow({
+      where: { name: 'PT Alpha Logistik' },
+    })
+    const account = await prisma.user.findUniqueOrThrow({
+      where: { email: 'customer1@test.local' },
+    })
+
+    // Nilai `false` pun ditolak: kolom ini tidak berlaku bagi akun customer,
+    // jadi mengirimkannya sama-sama salah paham tentang kontraknya.
+    for (const flag of [true, false]) {
+      const response = await request(app)
+        .patch(`/api/customers/${alpha.id}/users/${account.id}`)
+        .set('Cookie', adminCookie)
+        .send({ canApproveBooking: flag })
+
+      expect(response.status).toBe(400)
+      expect(response.body.error.code).toBe('FLAG_NOT_APPLICABLE')
+    }
+
+    // Isian lain dalam permintaan yang sama tidak boleh ikut tersimpan:
+    // penolakan terjadi sebelum penulisan, bukan di tengah transaksi.
+    const mixed = await request(app)
+      .patch(`/api/customers/${alpha.id}/users/${account.id}`)
+      .set('Cookie', adminCookie)
+      .send({ name: 'Nama Yang Tidak Boleh Tersimpan', canApproveBooking: true })
+    expect(mixed.status).toBe(400)
+
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: account.id } })
+    expect(after.canApproveBooking).toBe(false)
+    expect(after.name).toBe(account.name)
+  })
+
+  // Baris lama yang terlanjur ber-flag harus tetap bisa diubah isian lain, dan
+  // flag-nya tidak boleh tersentuh oleh jalur ini.
+  it('tidak menyentuh flag pada baris customer yang terlanjur ber-flag', async () => {
+    const alpha = await prisma.customer.findUniqueOrThrow({
+      where: { name: 'PT Alpha Logistik' },
+    })
+    const account = await prisma.user.findUniqueOrThrow({
+      where: { email: 'customer1@test.local' },
+    })
+    await prisma.user.update({
+      where: { id: account.id },
+      data: { canApproveBooking: true },
+    })
+
+    const response = await request(app)
+      .patch(`/api/customers/${alpha.id}/users/${account.id}`)
+      .set('Cookie', adminCookie)
+      .send({ name: 'Staf Alpha Tanpa Flag' })
+
+    expect(response.status).toBe(200)
+
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: account.id } })
+    expect(after.name).toBe('Staf Alpha Tanpa Flag')
+    expect(after.canApproveBooking).toBe(true)
+  })
+
 })
 
 describe('POST /api/users tidak lagi membuat akun customer', () => {
@@ -351,5 +414,63 @@ describe('POST /api/users tidak lagi membuat akun customer', () => {
 
     expect(response.status).toBe(201)
     expect(response.body.data.role).toBe('CHECKER')
+  })
+})
+
+/**
+ * `/options` adalah feed dropdown filter laporan. Isinya direktori semua
+ * perusahaan beserta kode internalnya, jadi hanya peran yang membuka layar
+ * laporan (ADMIN, CHECKER) yang berhak — bukan setiap sesi yang sah.
+ */
+describe('GET /api/customers/options', () => {
+  it('menolak akun customer yang mencoba membaca direktori perusahaan', async () => {
+    for (const email of ['customer1@test.local', 'customer2@test.local']) {
+      const cookie = await loginCookie(app, email)
+
+      const response = await request(app).get('/api/customers/options').set('Cookie', cookie)
+
+      expect(response.status).toBe(403)
+      const body = JSON.stringify(response.body)
+      expect(body).not.toContain('PT Alpha Logistik')
+      expect(body).not.toContain('CV Beta Niaga')
+      expect(body).not.toContain('CUST-001')
+    }
+  })
+
+  // Petugas gerbang punya sesi staf, tetapi tidak punya layar laporan:
+  // direktori perusahaan bukan bahan yang dibutuhkan posnya.
+  it('menolak petugas gerbang', async () => {
+    const cookie = await loginCookie(app, 'gate@test.local')
+
+    const response = await request(app).get('/api/customers/options').set('Cookie', cookie)
+
+    expect(response.status).toBe(403)
+    expect(JSON.stringify(response.body)).not.toContain('PT Alpha Logistik')
+  })
+
+  it('menolak permintaan tanpa sesi', async () => {
+    const response = await request(app).get('/api/customers/options')
+
+    expect(response.status).toBe(401)
+  })
+
+  it('tetap memberi Admin dan Checker daftar lengkap untuk filter laporan', async () => {
+    for (const email of ['admin@test.local', 'checker@test.local']) {
+      const cookie = await loginCookie(app, email)
+
+      const response = await request(app).get('/api/customers/options').set('Cookie', cookie)
+
+      expect(response.status).toBe(200)
+      expect(response.body.data).toHaveLength(2)
+      expect(response.body.data.map((row: { name: string }) => row.name)).toEqual([
+        'CV Beta Niaga',
+        'PT Alpha Logistik',
+      ])
+      expect(response.body.data[0]).toEqual({
+        id: expect.any(String),
+        code: 'CUST-002',
+        name: 'CV Beta Niaga',
+      })
+    }
   })
 })

@@ -232,6 +232,50 @@ describe('GET /api/approvals', () => {
 
     expect(response.status).toBe(200)
   })
+
+  // Flag yang menempel di baris akun customer bukan wewenang yang sah: antrean
+  // ini memuat booking semua perusahaan. Penjaga harus menolak peran CUSTOMER
+  // meski kolom `can_approve_booking` terlanjur bernilai true.
+  it('menolak akun CUSTOMER yang barisnya membawa flag canApproveBooking', async () => {
+    const booking = await createPending()
+    const customer = await prisma.user.findUniqueOrThrow({
+      where: { email: 'customer1@test.local' },
+    })
+    await prisma.user.update({
+      where: { id: customer.id },
+      data: { canApproveBooking: true },
+    })
+    const flaggedCookie = await loginCookie(app, 'customer1@test.local')
+
+    const queue = await request(app).get('/api/approvals').set('Cookie', flaggedCookie)
+    expect(queue.status).toBe(403)
+
+    const count = await request(app).get('/api/approvals/count').set('Cookie', flaggedCookie)
+    expect(count.status).toBe(403)
+
+    // Setiap endpoint di router ini, bukan hanya yang paling sering dipakai.
+    const approve = await request(app)
+      .post(`/api/approvals/${booking.id}/approve`)
+      .set('Cookie', flaggedCookie)
+    expect(approve.status).toBe(403)
+
+    const reject = await request(app)
+      .post(`/api/approvals/${booking.id}/reject`)
+      .set('Cookie', flaggedCookie)
+      .send({ reason: 'Coba serobot' })
+    expect(reject.status).toBe(403)
+
+    const batch = await request(app)
+      .post('/api/approvals/batch-approve')
+      .set('Cookie', flaggedCookie)
+      .send({ ids: [booking.id] })
+    expect(batch.status).toBe(403)
+
+    // Booking tetap PENDING: penolakan terjadi di gerbang, bukan setelah
+    // keputusan setengah jalan.
+    const after = await prisma.booking.findUniqueOrThrow({ where: { id: booking.id } })
+    expect(after.approvalStatus).toBe('PENDING')
+  })
 })
 
 describe('POST /api/approvals/:id/approve', () => {
