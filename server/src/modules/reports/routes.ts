@@ -8,8 +8,10 @@ import { parse } from '../../lib/validate'
 import { requireAuth, requireExactRole } from '../../middleware/auth'
 import {
   TZ,
+  addDaysISO,
   diffMinutes,
   isDateISO,
+  todayISO,
   utcToDateOnly,
 } from '../../lib/time'
 import { getSettings } from '../../lib/settings'
@@ -20,6 +22,7 @@ import {
   buildByDay,
   buildDockSummary,
   buildKpi,
+  fillDailySeries,
   notNull,
 } from './aggregate'
 import {
@@ -499,6 +502,48 @@ reportsRouter.get('/my', customerOnly, async (req, res, next) => {
 
     const report = await buildCustomerReport(query.from, query.to, customerId)
     res.json({ data: report })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** Jendela tetap ringkasan dashboard customer, dalam hari. */
+const KPI_WINDOW_DAYS = 30
+const TREND_WINDOW_DAYS = 14
+
+/**
+ * Ringkasan untuk dashboard customer.
+ *
+ * Rentangnya ditentukan server, bukan query string: layar ini bukan laporan.
+ * Kalau customer bisa memilih rentang, halaman ini menjadi laporan kedua yang
+ * lebih buruk daripada `/reports/customer` yang sudah punya tabel dan ekspor.
+ *
+ * `trend` sengaja diisi hari kosong lewat `fillDailySeries`, supaya sumbu-x
+ * grafik tidak melompati hari tanpa booking.
+ */
+reportsRouter.get('/my/summary', customerOnly, async (req, res, next) => {
+  try {
+    const customerId = req.user?.customerId
+    if (!customerId) throw forbidden('Akun tidak terhubung ke customer')
+
+    const to = todayISO()
+    const from = addDaysISO(to, -(KPI_WINDOW_DAYS - 1))
+    const trendFrom = addDaysISO(to, -(TREND_WINDOW_DAYS - 1))
+
+    const report = await buildCustomerReport(from, to, customerId)
+
+    res.json({
+      data: {
+        customer: report.customer,
+        range: { from, to },
+        trend: {
+          from: trendFrom,
+          to,
+          series: fillDailySeries(report.byDay, trendFrom, to),
+        },
+        kpi: report.kpi,
+      },
+    })
   } catch (error) {
     next(error)
   }

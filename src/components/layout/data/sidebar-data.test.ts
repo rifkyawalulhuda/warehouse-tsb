@@ -31,6 +31,10 @@ describe('menu samping per peran', () => {
 
   it('menaruh laporan customer di jalurnya sendiri', () => {
     expect(links('CUSTOMER')).toEqual([
+      // Beranda customer didahulukan: halaman pertama setelah masuk harus
+      // menjawab "apa yang harus saya kerjakan hari ini", bukan daftar booking
+      // yang harus dibaca dari atas.
+      '/home',
       '/bookings',
       '/bookings/new',
       '/warehouse-map',

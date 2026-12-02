@@ -175,6 +175,46 @@ export function buildByDay(rows: readonly ReportRowLike[]): DaySummary[] {
     }))
 }
 
+/**
+ * Deret harian lengkap untuk grafik tren.
+ *
+ * `buildByDay` hanya memuat hari yang punya booking, jadi memetakannya
+ * langsung ke grafik membuat sumbu-x melompati hari kosong dan pola harian
+ * terlihat lebih rapat daripada kenyataannya. Di sini setiap tanggal dalam
+ * rentang hadir; yang tidak punya booking bernilai nol.
+ */
+export function fillDailySeries(
+  byDay: readonly DaySummary[],
+  from: string,
+  to: string
+): DaySummary[] {
+  const known = new Map(byDay.map((day) => [day.date, day]))
+  const series: DaySummary[] = []
+
+  for (let date = from; date <= to; date = nextDay(date)) {
+    series.push(
+      known.get(date) ?? {
+        date,
+        total: 0,
+        completed: 0,
+        late: 0,
+        averageWaitingMinutes: 0,
+        averageProcessingMinutes: 0,
+        averageTurnaroundMinutes: 0,
+        averageSlotUsedPercent: 0,
+      }
+    )
+  }
+
+  return series
+}
+
+function nextDay(iso: string): string {
+  const date = new Date(`${iso}T00:00:00.000Z`)
+  date.setUTCDate(date.getUTCDate() + 1)
+  return date.toISOString().slice(0, 10)
+}
+
 export function buildByActivity(
   rows: readonly ReportRowLike[]
 ): { activity: 'LOADING' | 'UNLOADING'; total: number }[] {

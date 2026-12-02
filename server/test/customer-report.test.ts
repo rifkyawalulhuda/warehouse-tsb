@@ -406,3 +406,100 @@ describe('ekspor Excel laporan customer', () => {
     expect(detail.getCell('I2').value).toBe('Checked out')
   })
 })
+
+/* ------------------------------------------------------------------ */
+/* Ringkasan dashboard                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Ringkasan dashboard memakai jendela tetap, jadi booking dibuat lewat API
+ * (agar aturan booking sungguhan ikut diuji) lalu tanggalnya digeser ke hari
+ * ini. Tanpa geseran itu, booking harus dibuat untuk jam yang belum lewat pada
+ * hari berjalan — hasilnya tes yang gagal bila dijalankan pagi hari.
+ */
+async function moveToToday(id: string) {
+  await prisma.booking.update({
+    where: { id },
+    data: { bookingDate: new Date(`${todayISO()}T00:00:00.000Z`) },
+  })
+}
+
+function mySummary(cookie: string) {
+  return request(app).get('/api/reports/my/summary').set('Cookie', cookie)
+}
+
+describe('ringkasan dashboard customer', () => {
+  it('hanya menghitung booking perusahaan sendiri', async () => {
+    const mine = await createBooking(customerCookie, { referenceDocNo: 'DO-MINE' })
+    await moveToToday(mine.id)
+    const other = await createBooking(customer2Cookie, {
+      referenceDocNo: 'DO-OTHER',
+      startMinute: 10 * 60,
+    })
+    await moveToToday(other.id)
+
+    const response = await mySummary(customerCookie)
+
+    expect(response.status).toBe(200)
+    expect(response.body.data.customer.name).toBe('PT Alpha Logistik')
+    expect(response.body.data.kpi.totalBookings).toBe(1)
+  })
+
+  it('membagi data dengan rekan seperusahaan, bukan per akun', async () => {
+    const mine = await createBooking(customerCookie)
+    await moveToToday(mine.id)
+
+    const response = await mySummary(mateCookie)
+
+    expect(response.status).toBe(200)
+    expect(response.body.data.kpi.totalBookings).toBe(1)
+  })
+
+  it('mengisi hari kosong pada tren 14 hari', async () => {
+    const response = await mySummary(customerCookie)
+    expect(response.status).toBe(200)
+
+    const trend = response.body.data.trend
+    const series = trend.series as { date: string; total: number }[]
+
+    // Dua minggu penuh, bukan hanya hari yang punya booking: sumbu-x grafik
+    // yang melompati hari kosong membuat jeda terlihat seperti tidak ada.
+    expect(series).toHaveLength(14)
+    expect(series[series.length - 1]!.date).toBe(todayISO())
+    expect(series.every((day) => day.total === 0)).toBe(true)
+  })
+
+  it('memakai jendela 30 hari untuk KPI', async () => {
+    const response = await mySummary(customerCookie)
+    const range = response.body.data.range as { from: string; to: string }
+
+    expect(range.to).toBe(todayISO())
+    expect(range.from).toBe(addDaysISO(todayISO(), -29))
+  })
+
+  it('tidak membocorkan angka internal gudang', async () => {
+    const mine = await createBooking(customerCookie)
+    await moveToToday(mine.id)
+
+    const response = await mySummary(customerCookie)
+    const body = JSON.stringify(response.body)
+
+    // Kapasitas, utilisasi, dan rincian per dock adalah angka internal.
+    expect(body).not.toContain('capacity')
+    expect(body).not.toContain('utilization')
+    expect(body).not.toContain('byDock')
+    expect(body).not.toContain('arrivalsByHour')
+  })
+
+  it('menolak peran selain customer', async () => {
+    for (const cookie of [adminCookie, checkerCookie, gateCookie]) {
+      const response = await mySummary(cookie)
+      expect(response.status).toBe(403)
+    }
+  })
+
+  it('menolak permintaan tanpa sesi', async () => {
+    const response = await request(app).get('/api/reports/my/summary')
+    expect(response.status).toBe(401)
+  })
+})

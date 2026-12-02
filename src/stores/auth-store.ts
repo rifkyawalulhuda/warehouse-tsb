@@ -41,7 +41,7 @@ export function homeForRole(role: Role): string {
     case 'ADMIN':
       return '/dashboard'
     case 'CUSTOMER':
-      return '/bookings'
+      return '/home'
     case 'GATE_OFFICER':
       return '/scan'
     case 'CHECKER':

@@ -20,6 +20,7 @@ import type {
   CustomerDetail,
   CustomerAccount,
   CustomerReportResponse,
+  CustomerSummaryResponse,
   Dock,
   DockInput,
   DockWithBooking,
@@ -551,6 +552,14 @@ export function myReportExportUrl(from: string, to: string, lang?: string) {
   const params = new URLSearchParams({ from, to })
   if (lang) params.set('lang', lang)
   return `${api.defaults.baseURL}/reports/my/export.xlsx?${params.toString()}`
+}
+
+/**
+ * Ringkasan dashboard customer. Rentang tidak dikirim: server memakai jendela
+ * tetap (30 hari KPI, 14 hari tren) dan `customerId` dari sesi.
+ */
+export function fetchMySummary() {
+  return getData<CustomerSummaryResponse>('/reports/my/summary')
 }
 
 /* -------------------------------- users ------------------------------ */

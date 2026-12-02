@@ -3,6 +3,7 @@ import { approvals } from './approvals'
 import { auth } from './auth'
 import { bookings } from './bookings'
 import { common } from './common'
+import { customerDashboard } from './customer-dashboard'
 import { dashboard } from './dashboard'
 import { dock } from './dock'
 import { history } from './history'
@@ -24,6 +25,7 @@ export const id = {
   ...bookings,
   ...ticket,
   ...reports,
+  ...customerDashboard,
   ...dashboard,
   ...history,
   ...queue,

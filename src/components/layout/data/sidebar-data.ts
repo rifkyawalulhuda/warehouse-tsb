@@ -31,6 +31,7 @@ const customerNav: NavGroupDefinition[] = [
   {
     titleKey: 'nav.booking',
     items: [
+      { titleKey: 'nav.dashboard', url: '/home', icon: LayoutDashboard },
       { titleKey: 'nav.myBookings', url: '/bookings', icon: CalendarClock },
       { titleKey: 'nav.newBooking', url: '/bookings/new', icon: ClipboardList },
       { titleKey: 'nav.warehouseMap', url: '/warehouse-map', icon: MapIcon },

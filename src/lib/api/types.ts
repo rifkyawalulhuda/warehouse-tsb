@@ -615,6 +615,20 @@ export type CustomerReportHour = {
 }
 
 /**
+ * Ringkasan dashboard customer.
+ *
+ * `range` adalah jendela KPI (30 hari) dan `trend` jendela grafik (14 hari);
+ * keduanya ditentukan server, bukan klien. Kontrak ini sama-sama tidak memuat
+ * angka internal gudang: tidak ada `capacity`, `utilization`, atau `byDock`.
+ */
+export type CustomerSummaryResponse = {
+  customer: { code: string; name: string }
+  range: { from: string; to: string }
+  trend: { from: string; to: string; series: CustomerReportDay[] }
+  kpi: CustomerReportKpi
+}
+
+/**
  * Laporan customer tidak memuat kapasitas gudang: `capacity`, `utilization`,
  * dan `byDock` sengaja tidak ada di kontrak ini.
  */
