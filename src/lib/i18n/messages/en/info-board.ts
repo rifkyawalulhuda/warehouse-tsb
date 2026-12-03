@@ -105,7 +105,7 @@ export const infoBoard: Record<
   'infoBoard.validation.guideContent':
     'A guide needs content or at least one step.',
   'infoBoard.validation.expires': 'Expiry must be after the publish time.',
-  'infoBoard.validation.stepContent': 'Step {number} is still empty.',
   'infoBoard.validation.video':
     'The video link in step {number} must start with https://.',
+  'infoBoard.fixBeforeSave': 'Complete the flagged fields before saving.',
 } as const

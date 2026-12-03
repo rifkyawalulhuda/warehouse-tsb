@@ -3,10 +3,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { userEvent } from 'vitest/browser'
-import { fetchInfoItems, fetchWarehouses } from '@/lib/api/endpoints'
-import type { InfoItem } from '@/lib/api/types'
+import {
+  fetchInfoItems,
+  fetchWarehouses,
+  updateInfoItem,
+  uploadInfoImage,
+} from '@/lib/api/endpoints'
+import type { InfoItem, InfoItemInput } from '@/lib/api/types'
 import { InfoBoardPage } from './index'
-import { infoStatus } from './shared'
+import { infoStatus, isoToLocalInput } from './shared'
 
 vi.mock('@/lib/api/endpoints', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api/endpoints')>()
@@ -25,8 +30,16 @@ vi.mock('@/context/page-title-provider', () => ({
   useSetPageTitle: () => undefined,
 }))
 
+// Berkas gambar palsu tidak bisa didekode peramban; pengurangan ukuran diganti
+// penerusan berkas supaya tes menguji alur unggah, bukan kanvas.
+vi.mock('@/lib/image-downscale', () => ({
+  downscaleImage: async (file: File) => file,
+}))
+
 const itemsMock = vi.mocked(fetchInfoItems)
 const warehousesMock = vi.mocked(fetchWarehouses)
+const updateMock = vi.mocked(updateInfoItem)
+const uploadMock = vi.mocked(uploadInfoImage)
 
 function hoursFromNow(hours: number): string {
   return new Date(Date.now() + hours * 3_600_000).toISOString()
@@ -238,4 +251,83 @@ describe('papan informasi admin', () => {
       .element(screen.getByText(/"Hapus saya" dihapus permanen/))
       .toBeVisible()
   })
+
+  it('keeps the save button disabled while a step image is still uploading', async () => {
+    const item = makeItem({
+      id: 'guide-upload',
+      kind: 'GUIDE',
+      title: 'Cara booking',
+      body: '',
+      steps: [
+        {
+          id: 'step-1',
+          sortOrder: 0,
+          title: 'Buka jadwal',
+          body: null,
+          imageUrl: null,
+          videoUrl: null,
+        },
+      ],
+    })
+    itemsMock.mockResolvedValue([item])
+    // Unggahan sengaja menggantung sampai tes melepasnya.
+    uploadMock.mockReturnValue(new Promise<string>(() => undefined))
+
+    const screen = await renderPage()
+
+    await screen.getByRole('button', { name: /^Ubah$/ }).click()
+    const input = await waitForInput('.sr-only[type="file"]')
+    await userEvent.upload(
+      input,
+      new File(['x'], 'langkah.png', {
+        type: 'image/png',
+      })
+    )
+
+    // Dua penanda: label tombol unggah dan baris status di kartu langkah.
+    await expect
+      .element(
+        screen.getByRole('status').filter({ hasText: 'Mengunggah...' }).first()
+      )
+      .toBeVisible()
+    await expect
+      .element(screen.getByRole('button', { name: 'Simpan' }))
+      .toBeDisabled()
+    expect(updateMock).not.toHaveBeenCalled()
+  })
+
+  it('does not send publishedAt when the publish field is blank while editing', async () => {
+    const item = makeItem({
+      id: 'edit-1',
+      title: 'Pengumuman lama',
+      publishedAt: '2026-01-02T03:04:00.000Z',
+    })
+    itemsMock.mockResolvedValue([item])
+    updateMock.mockResolvedValue(item)
+
+    const screen = await renderPage()
+
+    await screen.getByRole('button', { name: /^Ubah$/ }).click()
+    const publish = await waitForInput('#info-published')
+    expect(publish.value).toBe(isoToLocalInput(item.publishedAt))
+    await userEvent.clear(publish)
+
+    await screen.getByRole('button', { name: 'Simpan' }).click()
+
+    await vi.waitFor(() => expect(updateMock).toHaveBeenCalled())
+    const [id, payload] = updateMock.mock.calls[0] as [string, InfoItemInput]
+    expect(id).toBe('edit-1')
+    expect(payload).not.toHaveProperty('publishedAt')
+  })
 })
+
+/** Isi dialog dipasang Radix setelah klik, jadi isian ditunggu, bukan dicari sekali. */
+async function waitForInput(selector: string): Promise<HTMLInputElement> {
+  const holder: { element: HTMLInputElement | null } = { element: null }
+  await vi.waitFor(() => {
+    holder.element = document.querySelector<HTMLInputElement>(selector)
+    expect(holder.element).not.toBeNull()
+  })
+  if (!holder.element) throw new Error(`Input ${selector} not found`)
+  return holder.element
+}

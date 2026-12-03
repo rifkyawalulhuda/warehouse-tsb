@@ -100,7 +100,7 @@ export const infoBoard = {
   'infoBoard.validation.guideContent':
     'Panduan butuh isi atau minimal satu langkah.',
   'infoBoard.validation.expires': 'Kedaluwarsa harus setelah waktu terbit.',
-  'infoBoard.validation.stepContent': 'Langkah {number} belum berisi apa pun.',
   'infoBoard.validation.video':
     'Tautan video langkah {number} harus diawali https://.',
+  'infoBoard.fixBeforeSave': 'Lengkapi isian yang ditandai sebelum menyimpan.',
 } as const

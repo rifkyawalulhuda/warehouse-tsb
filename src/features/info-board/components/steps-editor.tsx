@@ -5,8 +5,12 @@
  * tautan video. Urutan langkah = urutan kartu, dipindah dengan tombol naik /
  * turun — bukan seret-lepas — supaya tetap bisa dipakai di layar sentuh tanpa
  * gerakan yang tidak bisa diakses pembaca layar.
+ *
+ * Unggahan dihitung di sini, bukan di dalam kartu, karena dialog perlu tahu ada
+ * unggahan yang belum selesai: menyimpan saat gambar masih di perjalanan akan
+ * mengirim langkah tanpa gambarnya.
  */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import {
   ArrowDown,
@@ -29,50 +33,37 @@ import { INFO_LIMITS, emptyStep, type InfoStepForm } from '../shared'
 
 type StepPatch = Partial<Omit<InfoStepForm, 'key'>>
 
+type UploadState = {
+  pending: Set<string>
+  problems: Map<string, string>
+}
+
 function StepCard({
   step,
   index,
   count,
   disabled,
+  uploading,
+  problem,
   onPatch,
   onRemove,
   onMove,
+  onUpload,
 }: {
   step: InfoStepForm
   index: number
   count: number
   disabled: boolean
+  uploading: boolean
+  problem: string | null
   onPatch: (patch: StepPatch) => void
   onRemove: () => void
   onMove: (direction: -1 | 1) => void
+  onUpload: (file: File) => void
 }) {
   const t = useT()
   const inputRef = useRef<HTMLInputElement>(null)
-  const [uploading, setUploading] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
   const number = index + 1
-
-  async function handleFile(file: File | undefined) {
-    if (!file) return
-    setProblem(null)
-    setUploading(true)
-    try {
-      // Batas server 2 MB; foto ponsel jauh di atas itu, jadi diperkecil dulu.
-      const scaled = await downscaleImage(file, INFO_LIMITS.imageMaxEdge)
-      const url = await uploadInfoImage(scaled)
-      onPatch({ imageUrl: url })
-    } catch (error) {
-      // Galat server sudah berisi pesan yang bisa dibaca; galat `downscaleImage`
-      // tidak (`Kanvas tidak tersedia`), jadi pesan terjemahan yang dipakai.
-      const fromApi = axios.isAxiosError(error)
-      setProblem(
-        fromApi ? apiErrorMessage(error) : t('infoBoard.steps.unreadable')
-      )
-    } finally {
-      setUploading(false)
-      if (inputRef.current) inputRef.current.value = ''
-    }
-  }
 
   return (
     <li className='space-y-2 rounded-md border p-3'>
@@ -87,6 +78,7 @@ function StepCard({
             variant='ghost'
             disabled={disabled || index === 0}
             title={t('infoBoard.steps.up')}
+            aria-label={t('infoBoard.steps.up')}
             onClick={() => onMove(-1)}
           >
             <ArrowUp />
@@ -97,6 +89,7 @@ function StepCard({
             variant='ghost'
             disabled={disabled || index === count - 1}
             title={t('infoBoard.steps.down')}
+            aria-label={t('infoBoard.steps.down')}
             onClick={() => onMove(1)}
           >
             <ArrowDown />
@@ -107,6 +100,7 @@ function StepCard({
             variant='ghost'
             disabled={disabled}
             title={t('infoBoard.steps.remove')}
+            aria-label={t('infoBoard.steps.remove')}
             onClick={onRemove}
           >
             <Trash2 />
@@ -206,11 +200,22 @@ function StepCard({
           type='file'
           accept='image/png,image/jpeg'
           className='sr-only'
-          onChange={(event) => void handleFile(event.target.files?.[0])}
+          aria-label={t('infoBoard.steps.upload')}
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) onUpload(file)
+            // Reset supaya berkas yang sama bisa dipilih lagi setelah gagal.
+            event.target.value = ''
+          }}
         />
         <p className='text-xs text-muted-foreground'>
           {t('infoBoard.steps.imageHint')}
         </p>
+        {uploading && (
+          <p role='status' className='text-xs text-muted-foreground'>
+            {t('infoBoard.steps.uploading')}
+          </p>
+        )}
         {problem && (
           <p role='alert' className='text-xs text-destructive'>
             {problem}
@@ -225,13 +230,34 @@ export function StepsEditor({
   steps,
   disabled,
   onChange,
+  onUploadingChange,
 }: {
   steps: InfoStepForm[]
   disabled?: boolean
   onChange: (steps: InfoStepForm[]) => void
+  /** Jumlah unggahan gambar yang masih berjalan; dialog memakai ini saat Save. */
+  onUploadingChange?: (count: number) => void
 }) {
   const t = useT()
   const locked = disabled ?? false
+  const [uploads, setUploads] = useState<UploadState>({
+    pending: new Set(),
+    problems: new Map(),
+  })
+
+  useEffect(() => {
+    onUploadingChange?.(uploads.pending.size)
+  }, [uploads.pending, onUploadingChange])
+
+  // Jalur pembaruan dari dalam unggahan yang masih berjalan. `steps` bisa sudah
+  // berubah saat balasan tiba, jadi pembacaan daftar terbaru lewat ref yang
+  // disinkronkan di efek (menulis ref saat render dilarang compiler React).
+  const stepsRef = useRef(steps)
+  const onChangeRef = useRef(onChange)
+  useEffect(() => {
+    stepsRef.current = steps
+    onChangeRef.current = onChange
+  }, [steps, onChange])
 
   const patch = (key: string, value: StepPatch) =>
     onChange(
@@ -248,6 +274,52 @@ export function StepsEditor({
     const next = [...steps]
     ;[next[index], next[target]] = [next[target], next[index]]
     onChange(next)
+  }
+
+  async function upload(key: string, file: File) {
+    setUploads((previous) => {
+      const problems = new Map(previous.problems)
+      problems.delete(key)
+      return {
+        pending: new Set(previous.pending).add(key),
+        problems,
+      }
+    })
+
+    let problem: string | null = null
+    let url: string | null = null
+    try {
+      // Batas server 2 MB; foto ponsel jauh di atas itu, jadi diperkecil dulu.
+      const scaled = await downscaleImage(file, INFO_LIMITS.imageMaxEdge)
+      url = await uploadInfoImage(scaled)
+    } catch (error) {
+      // Galat server sudah berisi pesan yang bisa dibaca; galat
+      // `downscaleImage` tidak (`Kanvas tidak tersedia`), jadi pesan terjemahan
+      // yang dipakai.
+      problem = axios.isAxiosError(error)
+        ? apiErrorMessage(error)
+        : t('infoBoard.steps.unreadable')
+    }
+
+    setUploads((previous) => {
+      const pending = new Set(previous.pending)
+      pending.delete(key)
+      const problems = new Map(previous.problems)
+      if (problem) problems.set(key, problem)
+      return { pending, problems }
+    })
+
+    // Langkah bisa sudah dihapus (atau jenis diganti) saat unggahan berjalan:
+    // hasilnya diabaikan agar tidak menghidupkan langkah yang sudah dibuang.
+    const current = stepsRef.current
+    if (!current.some((step) => step.key === key)) return
+    if (url) {
+      onChangeRef.current(
+        current.map((step) =>
+          step.key === key ? { ...step, imageUrl: url } : step
+        )
+      )
+    }
   }
 
   return (
@@ -272,9 +344,12 @@ export function StepsEditor({
               index={index}
               count={steps.length}
               disabled={locked}
+              uploading={uploads.pending.has(step.key)}
+              problem={uploads.problems.get(step.key) ?? null}
               onPatch={(value) => patch(step.key, value)}
               onRemove={() => remove(step.key)}
               onMove={(direction) => move(step.key, direction)}
+              onUpload={(file) => void upload(step.key, file)}
             />
           ))}
         </ol>

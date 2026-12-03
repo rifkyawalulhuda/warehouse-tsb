@@ -76,6 +76,9 @@ export function InfoItemDialog({
     message: string
     field: string | null
   } | null>(null)
+  // Jumlah unggahan gambar langkah yang belum selesai. Save ditahan selama
+  // angka ini > 0 supaya langkah tidak terkirim tanpa gambarnya.
+  const [pendingUploads, setPendingUploads] = useState(0)
 
   const warehouses = useQuery({
     queryKey: ['master', 'warehouses'],
@@ -110,6 +113,8 @@ export function InfoItemDialog({
 
   const problem = validateInfoForm(form)
   const error = problem ? t(problem.messageKey, problem.vars) : null
+  const uploading = pendingUploads > 0
+  const blocked = !!error || uploading || save.isPending
 
   const changeKind = (kind: InfoKind) => {
     if (kind === form.kind) return
@@ -118,11 +123,13 @@ export function InfoItemDialog({
       setPendingKind(kind)
       return
     }
+    if (kind !== 'GUIDE') setPendingUploads(0)
     setForm({ ...form, kind })
   }
 
   const submit = () => {
-    if (error) return
+    if (blocked) return
+    const publishedAt = localInputToIso(form.publishedAt)
     const payload: InfoItemInput = {
       kind: form.kind,
       title: form.title.trim(),
@@ -130,7 +137,11 @@ export function InfoItemDialog({
       warehouseId: form.warehouseId ? Number(form.warehouseId) : null,
       isPinned: form.isPinned,
       isActive: form.isActive,
-      publishedAt: localInputToIso(form.publishedAt),
+      // `publishedAt: null` dibaca server sebagai null, bukan "tidak diubah",
+      // sehingga item yang sudah terbit akan diterbitkan ulang sebagai "sekarang".
+      // Tanpa nilai baru, kunci ini dihilangkan: PATCH mempertahankan nilai lama
+      // dan POST memakai bawaan server.
+      ...(publishedAt ? { publishedAt } : {}),
       expiresAt: localInputToIso(form.expiresAt),
       // Langkah hanya dikirim untuk panduan; jenis lain selalu menyimpan daftar
       // kosong di server.
@@ -329,7 +340,10 @@ export function InfoItemDialog({
                 <StepsEditor
                   steps={form.steps}
                   disabled={save.isPending}
-                  onChange={(next) => setForm({ ...form, steps: next })}
+                  onChange={(next) =>
+                    setForm((previous) => ({ ...previous, steps: next }))
+                  }
+                  onUploadingChange={setPendingUploads}
                 />
                 {fieldError('steps') && (
                   <p className='text-xs text-destructive'>
@@ -354,6 +368,18 @@ export function InfoItemDialog({
           </div>
 
           <DialogFooter>
+            {/* Alasan tombol Save tidak bisa ditekan, di samping tombolnya:
+                tanpa ini tombol mati terasa seperti kerusakan. */}
+            {(error || uploading) && (
+              <p
+                role='status'
+                className='mr-auto self-center text-xs text-muted-foreground'
+              >
+                {uploading
+                  ? t('infoBoard.steps.uploading')
+                  : t('infoBoard.fixBeforeSave')}
+              </p>
+            )}
             <Button
               variant='outline'
               disabled={save.isPending}
@@ -361,7 +387,7 @@ export function InfoItemDialog({
             >
               {t('common.cancel')}
             </Button>
-            <Button disabled={!!error || save.isPending} onClick={submit}>
+            <Button disabled={blocked} onClick={submit}>
               {save.isPending && <Loader2 className='animate-spin' />}
               {item ? t('infoBoard.saveAction') : t('infoBoard.createAction')}
             </Button>
@@ -382,6 +408,7 @@ export function InfoItemDialog({
         handleConfirm={() => {
           if (pendingKind) {
             setForm({ ...form, kind: pendingKind, steps: [] })
+            setPendingUploads(0)
           }
           setPendingKind(null)
         }}
