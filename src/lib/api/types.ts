@@ -746,7 +746,8 @@ export type InfoKind = 'ANNOUNCEMENT' | 'HOURS' | 'GUIDE'
 
 export type InfoStep = {
   id: string
-  sortOrder: number
+  /** Hanya di daftar Admin; papan customer tidak mengirimnya (sudah urut). */
+  sortOrder?: number
   title: string | null
   body: string | null
   imageUrl: string | null
