@@ -17,6 +17,7 @@ import { publicTicketRouter } from './modules/public-ticket/routes'
 import { opsRouter } from './modules/ops/routes'
 import { mapRouter } from './modules/live-map/routes'
 import { reportsRouter } from './modules/reports/routes'
+import { infoRouter } from './modules/info/routes'
 import { errorHandler, notFoundHandler } from './middleware/error'
 import { apiLimiter, floodLimiter } from './middleware/rate-limit'
 
@@ -68,6 +69,7 @@ export function createApp() {
   app.use('/api/ops', opsRouter)
   app.use('/api/map', mapRouter)
   app.use('/api/reports', reportsRouter)
+  app.use('/api/info', infoRouter)
 
   app.use(notFoundHandler)
   app.use(errorHandler)
