@@ -1,0 +1,2235 @@
+﻿## commits
+176f5a5 feat(info): admin information board page
+
+## stat
+ src/components/layout/data/sidebar-data.ts         |   2 +
+ src/features/info-board/components/item-dialog.tsx | 391 +++++++++++++++++++++
+ .../info-board/components/steps-editor.tsx         | 297 ++++++++++++++++
+ src/features/info-board/index.test.tsx             | 241 +++++++++++++
+ src/features/info-board/index.tsx                  | 327 +++++++++++++++++
+ src/features/info-board/shared.ts                  | 180 ++++++++++
+ src/features/info-board/validation.ts              |  49 +++
+ src/lib/i18n/messages/en/common.ts                 |   1 +
+ src/lib/i18n/messages/en/index.ts                  |   2 +
+ src/lib/i18n/messages/en/info-board.ts             | 111 ++++++
+ src/lib/i18n/messages/id/common.ts                 |   1 +
+ src/lib/i18n/messages/id/index.ts                  |   2 +
+ src/lib/i18n/messages/id/info-board.ts             | 106 ++++++
+ src/routeTree.gen.ts                               |  21 ++
+ src/routes/_authenticated/info-board.tsx           |  11 +
+ 15 files changed, 1742 insertions(+)
+
+## diff
+diff --git a/src/components/layout/data/sidebar-data.ts b/src/components/layout/data/sidebar-data.ts
+index 92a9666..8efc0c9 100644
+--- a/src/components/layout/data/sidebar-data.ts
++++ b/src/components/layout/data/sidebar-data.ts
+@@ -1,18 +1,19 @@
+ import {
+   BarChart3,
+   CalendarClock,
+   ClipboardList,
+   History,
+   LayoutDashboard,
+   ListChecks,
+   Map as MapIcon,
++  Megaphone,
+   QrCode,
+   ScanLine,
+   Settings,
+   Truck,
+   Warehouse,
+ } from 'lucide-react'
+ import type { Role } from '@/lib/api/types'
+ import { getLocale } from '@/lib/i18n'
+ import { translate, type MessageKey } from '@/lib/i18n/translate'
+ import type { NavGroup, SidebarData } from '../types'
+@@ -85,20 +86,21 @@ const adminNav: NavGroupDefinition[] = [
+       { titleKey: 'nav.gateHistory', url: '/history', icon: History },
+     ],
+   },
+   {
+     titleKey: 'nav.management',
+     items: [
+       { titleKey: 'nav.reports', url: '/reports', icon: BarChart3 },
+       // Akun staf dan akun customer sama-sama dikelola dari Master Data.
+       // Rute /users masih hidup untuk tautan lama, tetapi bukan menu.
+       { titleKey: 'nav.masterData', url: '/master', icon: Warehouse },
++      { titleKey: 'nav.infoBoard', url: '/info-board', icon: Megaphone },
+       { titleKey: 'nav.settings', url: '/settings', icon: Settings },
+     ],
+   },
+ ]
+ 
+ function navDefinitionsForRole(role: Role | null): NavGroupDefinition[] {
+   switch (role) {
+     case 'CUSTOMER':
+       return customerNav
+     case 'GATE_OFFICER':
+diff --git a/src/features/info-board/components/item-dialog.tsx b/src/features/info-board/components/item-dialog.tsx
+new file mode 100644
+index 0000000..bd39196
+--- /dev/null
++++ b/src/features/info-board/components/item-dialog.tsx
+@@ -0,0 +1,391 @@
++/**
++ * Dialog tambah/ubah satu item Papan Informasi.
++ *
++ * Satu dialog untuk dua pekerjaan: item baru (`item === null`) dan item yang
++ * sedang diubah. Pemanggil membuka per item (`key`), jadi isian selalu dimulai
++ * dari data terbaru. Validasi di sini hanya menangkap kesalahan yang menyebalkan
++ * untuk ditunggu lewat jaringan; aturan sebenarnya tetap di server, dan pesan
++ * server ditampilkan apa adanya lewat toast.
++ */
++import { useState } from 'react'
++import axios from 'axios'
++import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
++import { Loader2 } from 'lucide-react'
++import { toast } from 'sonner'
++import { apiErrorMessage, type ApiErrorBody } from '@/lib/api/client'
++import {
++  createInfoItem,
++  fetchWarehouses,
++  updateInfoItem,
++} from '@/lib/api/endpoints'
++import type { InfoItem, InfoItemInput, InfoKind } from '@/lib/api/types'
++import { useT } from '@/lib/i18n'
++import { Button } from '@/components/ui/button'
++import {
++  Dialog,
++  DialogContent,
++  DialogDescription,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++} from '@/components/ui/dialog'
++import { Input } from '@/components/ui/input'
++import { Label } from '@/components/ui/label'
++import {
++  Select,
++  SelectContent,
++  SelectItem,
++  SelectTrigger,
++  SelectValue,
++} from '@/components/ui/select'
++import { Switch } from '@/components/ui/switch'
++import { Textarea } from '@/components/ui/textarea'
++import { ConfirmDialog } from '@/components/confirm-dialog'
++import {
++  INFO_KINDS,
++  INFO_LIMITS,
++  errorFieldFromDetails,
++  filledSteps,
++  formFromItem,
++  infoKindLabelKey,
++  localInputToIso,
++  type InfoForm,
++} from '../shared'
++import { validateInfoForm } from '../validation'
++import { StepsEditor } from './steps-editor'
++
++type PendingKind = InfoKind
++
++export function InfoItemDialog({
++  item,
++  open,
++  onOpenChange,
++}: {
++  item: InfoItem | null
++  open: boolean
++  onOpenChange: (open: boolean) => void
++}) {
++  const t = useT()
++  const queryClient = useQueryClient()
++  const [form, setForm] = useState<InfoForm>(() => formFromItem(item))
++  // Jenis yang menunggu konfirmasi karena akan membuang langkah.
++  const [pendingKind, setPendingKind] = useState<PendingKind | null>(null)
++  // Kesalahan dari server: pesannya asli (ditampilkan di atas tombol), nama
++  // field-nya dari `details[].path` (ditampilkan di dekat isian yang salah).
++  const [serverError, setServerError] = useState<{
++    message: string
++    field: string | null
++  } | null>(null)
++
++  const warehouses = useQuery({
++    queryKey: ['master', 'warehouses'],
++    queryFn: fetchWarehouses,
++    enabled: open,
++    staleTime: 60_000,
++  })
++
++  const save = useMutation({
++    mutationFn: (payload: InfoItemInput) =>
++      item ? updateInfoItem(item.id, payload) : createInfoItem(payload),
++    onSuccess: () => {
++      toast.success(item ? t('infoBoard.saved') : t('infoBoard.created'))
++      void queryClient.invalidateQueries({ queryKey: ['info'] })
++      onOpenChange(false)
++    },
++    onError: (error) => {
++      // Pesan server (Zod) ditampilkan apa adanya; toast hanya pelengkap supaya
++      // Admin tetap melihat kegagalan walau sedang di posisi lain di dialog.
++      const details = axios.isAxiosError<ApiErrorBody>(error)
++        ? error.response?.data?.error?.details
++        : undefined
++      setServerError({
++        message: apiErrorMessage(error),
++        field: errorFieldFromDetails(details),
++      })
++      toast.error(apiErrorMessage(error))
++    },
++  })
++
++  const steps = filledSteps(form)
++
++  const problem = validateInfoForm(form)
++  const error = problem ? t(problem.messageKey, problem.vars) : null
++
++  const changeKind = (kind: InfoKind) => {
++    if (kind === form.kind) return
++    // Langkah hanya milik panduan; pindah jenis berarti server akan membuangnya.
++    if (form.steps.length > 0 && kind !== 'GUIDE') {
++      setPendingKind(kind)
++      return
++    }
++    setForm({ ...form, kind })
++  }
++
++  const submit = () => {
++    if (error) return
++    const payload: InfoItemInput = {
++      kind: form.kind,
++      title: form.title.trim(),
++      body: form.body.trim() || null,
++      warehouseId: form.warehouseId ? Number(form.warehouseId) : null,
++      isPinned: form.isPinned,
++      isActive: form.isActive,
++      publishedAt: localInputToIso(form.publishedAt),
++      expiresAt: localInputToIso(form.expiresAt),
++      // Langkah hanya dikirim untuk panduan; jenis lain selalu menyimpan daftar
++      // kosong di server.
++      steps:
++        form.kind === 'GUIDE'
++          ? steps.map((step) => ({
++              title: step.title.trim() || null,
++              body: step.body.trim() || null,
++              imageUrl: step.imageUrl,
++              videoUrl: step.videoUrl.trim() || null,
++            }))
++          : [],
++    }
++    save.mutate(payload)
++  }
++
++  /** Isian yang ditunjuk server (`details[].path`), contohnya `steps`. */
++  const fieldError = (field: string) =>
++    serverError?.field === field ? serverError.message : null
++
++  return (
++    <>
++      <Dialog open={open} onOpenChange={onOpenChange}>
++        <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-2xl'>
++          <DialogHeader>
++            <DialogTitle>
++              {item ? t('infoBoard.editTitle') : t('infoBoard.createTitle')}
++            </DialogTitle>
++            <DialogDescription>
++              {item ? t('infoBoard.editDesc') : t('infoBoard.createDesc')}
++            </DialogDescription>
++          </DialogHeader>
++
++          <div className='grid gap-3'>
++            <div className='space-y-1'>
++              <Label>{t('infoBoard.label.kind')}</Label>
++              <Select
++                value={form.kind}
++                onValueChange={(value) => changeKind(value as InfoKind)}
++              >
++                <SelectTrigger>
++                  <SelectValue />
++                </SelectTrigger>
++                <SelectContent>
++                  {INFO_KINDS.map((kind) => (
++                    <SelectItem key={kind} value={kind}>
++                      {t(infoKindLabelKey[kind])}
++                    </SelectItem>
++                  ))}
++                </SelectContent>
++              </Select>
++            </div>
++
++            <div className='space-y-1'>
++              <Label htmlFor='info-title'>{t('infoBoard.label.title')}</Label>
++              <Input
++                id='info-title'
++                value={form.title}
++                maxLength={INFO_LIMITS.title}
++                placeholder={t('infoBoard.placeholder.title')}
++                onChange={(event) =>
++                  setForm({ ...form, title: event.target.value })
++                }
++              />
++              {fieldError('title') && (
++                <p className='text-xs text-destructive'>
++                  {fieldError('title')}
++                </p>
++              )}
++            </div>
++
++            <div className='space-y-1'>
++              <Label htmlFor='info-body'>{t('infoBoard.label.body')}</Label>
++              <Textarea
++                id='info-body'
++                value={form.body}
++                maxLength={INFO_LIMITS.body}
++                rows={4}
++                placeholder={t('infoBoard.placeholder.body')}
++                onChange={(event) =>
++                  setForm({ ...form, body: event.target.value })
++                }
++              />
++              {fieldError('body') && (
++                <p className='text-xs text-destructive'>{fieldError('body')}</p>
++              )}
++            </div>
++
++            <div className='space-y-1'>
++              <Label>{t('infoBoard.label.warehouse')}</Label>
++              <Select
++                value={form.warehouseId || 'ALL'}
++                onValueChange={(value) =>
++                  setForm({
++                    ...form,
++                    warehouseId: value === 'ALL' ? '' : value,
++                  })
++                }
++              >
++                <SelectTrigger>
++                  <SelectValue />
++                </SelectTrigger>
++                <SelectContent>
++                  <SelectItem value='ALL'>
++                    {t('infoBoard.allWarehouses')}
++                  </SelectItem>
++                  {(warehouses.data ?? []).map((warehouse) => (
++                    <SelectItem key={warehouse.id} value={String(warehouse.id)}>
++                      {warehouse.name}
++                    </SelectItem>
++                  ))}
++                </SelectContent>
++              </Select>
++              <p className='text-xs text-muted-foreground'>
++                {t('infoBoard.hint.warehouse')}
++              </p>
++            </div>
++
++            <div className='grid gap-3 sm:grid-cols-2'>
++              <div className='space-y-1'>
++                <Label htmlFor='info-published'>
++                  {t('infoBoard.label.publishedAt')}
++                </Label>
++                <Input
++                  id='info-published'
++                  type='datetime-local'
++                  value={form.publishedAt}
++                  onChange={(event) =>
++                    setForm({ ...form, publishedAt: event.target.value })
++                  }
++                />
++                <p className='text-xs text-muted-foreground'>
++                  {t('infoBoard.hint.publishedAt')}
++                </p>
++              </div>
++              <div className='space-y-1'>
++                <Label htmlFor='info-expires'>
++                  {t('infoBoard.label.expiresAt')}
++                </Label>
++                <Input
++                  id='info-expires'
++                  type='datetime-local'
++                  value={form.expiresAt}
++                  onChange={(event) =>
++                    setForm({ ...form, expiresAt: event.target.value })
++                  }
++                />
++                <p className='text-xs text-muted-foreground'>
++                  {t('infoBoard.hint.expiresAt')}
++                </p>
++                {fieldError('expiresAt') && (
++                  <p className='text-xs text-destructive'>
++                    {fieldError('expiresAt')}
++                  </p>
++                )}
++              </div>
++            </div>
++
++            <div className='space-y-2'>
++              <div className='flex items-center justify-between gap-3 rounded-md border p-3'>
++                <div>
++                  <p className='text-sm font-medium'>
++                    {t('infoBoard.label.isPinned')}
++                  </p>
++                  <p className='text-xs text-muted-foreground'>
++                    {t('infoBoard.hint.pinned')}
++                  </p>
++                </div>
++                <Switch
++                  checked={form.isPinned}
++                  onCheckedChange={(checked) =>
++                    setForm({ ...form, isPinned: checked })
++                  }
++                />
++              </div>
++              <div className='flex items-center justify-between gap-3 rounded-md border p-3'>
++                <div>
++                  <p className='text-sm font-medium'>
++                    {t('infoBoard.label.isActive')}
++                  </p>
++                  <p className='text-xs text-muted-foreground'>
++                    {t('infoBoard.hint.active')}
++                  </p>
++                </div>
++                <Switch
++                  checked={form.isActive}
++                  onCheckedChange={(checked) =>
++                    setForm({ ...form, isActive: checked })
++                  }
++                />
++              </div>
++            </div>
++
++            {form.kind === 'GUIDE' && (
++              <div className='space-y-1'>
++                <StepsEditor
++                  steps={form.steps}
++                  disabled={save.isPending}
++                  onChange={(next) => setForm({ ...form, steps: next })}
++                />
++                {fieldError('steps') && (
++                  <p className='text-xs text-destructive'>
++                    {fieldError('steps')}
++                  </p>
++                )}
++              </div>
++            )}
++
++            {error && (
++              <p role='alert' className='text-sm text-destructive'>
++                {error}
++              </p>
++            )}
++            {/* Galat server tetap tampil sampai isian diubah, supaya Admin tidak
++                kehilangan alasan penolakan saat toast sudah hilang. */}
++            {serverError && !fieldError(serverError.field ?? '') && (
++              <p role='alert' className='text-sm text-destructive'>
++                {serverError.message}
++              </p>
++            )}
++          </div>
++
++          <DialogFooter>
++            <Button
++              variant='outline'
++              disabled={save.isPending}
++              onClick={() => onOpenChange(false)}
++            >
++              {t('common.cancel')}
++            </Button>
++            <Button disabled={!!error || save.isPending} onClick={submit}>
++              {save.isPending && <Loader2 className='animate-spin' />}
++              {item ? t('infoBoard.saveAction') : t('infoBoard.createAction')}
++            </Button>
++          </DialogFooter>
++        </DialogContent>
++      </Dialog>
++
++      <ConfirmDialog
++        open={pendingKind !== null}
++        onOpenChange={(next) => {
++          if (!next) setPendingKind(null)
++        }}
++        destructive
++        title={t('infoBoard.kindChangeTitle')}
++        desc={t('infoBoard.kindChangeBody', { count: form.steps.length })}
++        cancelBtnText={t('common.cancel')}
++        confirmText={t('infoBoard.kindChangeConfirm')}
++        handleConfirm={() => {
++          if (pendingKind) {
++            setForm({ ...form, kind: pendingKind, steps: [] })
++          }
++          setPendingKind(null)
++        }}
++      />
++    </>
++  )
++}
+diff --git a/src/features/info-board/components/steps-editor.tsx b/src/features/info-board/components/steps-editor.tsx
+new file mode 100644
+index 0000000..95847a6
+--- /dev/null
++++ b/src/features/info-board/components/steps-editor.tsx
+@@ -0,0 +1,297 @@
++/**
++ * Editor langkah panduan di dialog Papan Informasi.
++ *
++ * Satu langkah = satu kartu: judul, isi, unggahan gambar dengan pratinjau, dan
++ * tautan video. Urutan langkah = urutan kartu, dipindah dengan tombol naik /
++ * turun ΓÇö bukan seret-lepas ΓÇö supaya tetap bisa dipakai di layar sentuh tanpa
++ * gerakan yang tidak bisa diakses pembaca layar.
++ */
++import { useRef, useState } from 'react'
++import axios from 'axios'
++import {
++  ArrowDown,
++  ArrowUp,
++  ImageUp,
++  Loader2,
++  Plus,
++  Trash2,
++  X,
++} from 'lucide-react'
++import { apiErrorMessage } from '@/lib/api/client'
++import { uploadInfoImage } from '@/lib/api/endpoints'
++import { useT } from '@/lib/i18n'
++import { downscaleImage } from '@/lib/image-downscale'
++import { Button } from '@/components/ui/button'
++import { Input } from '@/components/ui/input'
++import { Label } from '@/components/ui/label'
++import { Textarea } from '@/components/ui/textarea'
++import { INFO_LIMITS, emptyStep, type InfoStepForm } from '../shared'
++
++type StepPatch = Partial<Omit<InfoStepForm, 'key'>>
++
++function StepCard({
++  step,
++  index,
++  count,
++  disabled,
++  onPatch,
++  onRemove,
++  onMove,
++}: {
++  step: InfoStepForm
++  index: number
++  count: number
++  disabled: boolean
++  onPatch: (patch: StepPatch) => void
++  onRemove: () => void
++  onMove: (direction: -1 | 1) => void
++}) {
++  const t = useT()
++  const inputRef = useRef<HTMLInputElement>(null)
++  const [uploading, setUploading] = useState(false)
++  const [problem, setProblem] = useState<string | null>(null)
++  const number = index + 1
++
++  async function handleFile(file: File | undefined) {
++    if (!file) return
++    setProblem(null)
++    setUploading(true)
++    try {
++      // Batas server 2 MB; foto ponsel jauh di atas itu, jadi diperkecil dulu.
++      const scaled = await downscaleImage(file, INFO_LIMITS.imageMaxEdge)
++      const url = await uploadInfoImage(scaled)
++      onPatch({ imageUrl: url })
++    } catch (error) {
++      // Galat server sudah berisi pesan yang bisa dibaca; galat `downscaleImage`
++      // tidak (`Kanvas tidak tersedia`), jadi pesan terjemahan yang dipakai.
++      const fromApi = axios.isAxiosError(error)
++      setProblem(
++        fromApi ? apiErrorMessage(error) : t('infoBoard.steps.unreadable')
++      )
++    } finally {
++      setUploading(false)
++      if (inputRef.current) inputRef.current.value = ''
++    }
++  }
++
++  return (
++    <li className='space-y-2 rounded-md border p-3'>
++      <div className='flex items-center justify-between gap-2'>
++        <p className='text-sm font-medium'>
++          {t('infoBoard.steps.number', { number })}
++        </p>
++        <div className='flex items-center gap-1'>
++          <Button
++            type='button'
++            size='icon'
++            variant='ghost'
++            disabled={disabled || index === 0}
++            title={t('infoBoard.steps.up')}
++            onClick={() => onMove(-1)}
++          >
++            <ArrowUp />
++          </Button>
++          <Button
++            type='button'
++            size='icon'
++            variant='ghost'
++            disabled={disabled || index === count - 1}
++            title={t('infoBoard.steps.down')}
++            onClick={() => onMove(1)}
++          >
++            <ArrowDown />
++          </Button>
++          <Button
++            type='button'
++            size='icon'
++            variant='ghost'
++            disabled={disabled}
++            title={t('infoBoard.steps.remove')}
++            onClick={onRemove}
++          >
++            <Trash2 />
++          </Button>
++        </div>
++      </div>
++
++      <div className='space-y-1'>
++        <Label htmlFor={`${step.key}-title`}>
++          {t('infoBoard.steps.labelTitle')}
++        </Label>
++        <Input
++          id={`${step.key}-title`}
++          value={step.title}
++          maxLength={INFO_LIMITS.stepTitle}
++          disabled={disabled}
++          onChange={(event) => onPatch({ title: event.target.value })}
++        />
++      </div>
++
++      <div className='space-y-1'>
++        <Label htmlFor={`${step.key}-body`}>
++          {t('infoBoard.steps.labelBody')}
++        </Label>
++        <Textarea
++          id={`${step.key}-body`}
++          value={step.body}
++          maxLength={INFO_LIMITS.stepBody}
++          disabled={disabled}
++          onChange={(event) => onPatch({ body: event.target.value })}
++        />
++      </div>
++
++      <div className='space-y-1'>
++        <Label>{t('infoBoard.steps.labelVideo')}</Label>
++        <Input
++          type='url'
++          inputMode='url'
++          placeholder='https://'
++          value={step.videoUrl}
++          maxLength={500}
++          disabled={disabled}
++          onChange={(event) => onPatch({ videoUrl: event.target.value })}
++        />
++        <p className='text-xs text-muted-foreground'>
++          {t('infoBoard.steps.videoHint')}
++        </p>
++      </div>
++
++      <div className='space-y-1'>
++        {step.imageUrl ? (
++          <div className='flex items-start gap-3'>
++            <img
++              src={step.imageUrl}
++              alt=''
++              className='h-20 w-32 rounded-md border object-cover'
++            />
++            <div className='flex flex-col gap-1'>
++              <Button
++                type='button'
++                size='sm'
++                variant='outline'
++                disabled={disabled || uploading}
++                onClick={() => inputRef.current?.click()}
++              >
++                {uploading && <Loader2 className='animate-spin' />}
++                {t('infoBoard.steps.replaceImage')}
++              </Button>
++              <Button
++                type='button'
++                size='sm'
++                variant='ghost'
++                disabled={disabled || uploading}
++                onClick={() => onPatch({ imageUrl: null })}
++              >
++                <X />
++                {t('infoBoard.steps.removeImage')}
++              </Button>
++            </div>
++          </div>
++        ) : (
++          <Button
++            type='button'
++            size='sm'
++            variant='outline'
++            disabled={disabled || uploading}
++            onClick={() => inputRef.current?.click()}
++          >
++            {uploading ? <Loader2 className='animate-spin' /> : <ImageUp />}
++            {uploading
++              ? t('infoBoard.steps.uploading')
++              : t('infoBoard.steps.upload')}
++          </Button>
++        )}
++        <input
++          ref={inputRef}
++          type='file'
++          accept='image/png,image/jpeg'
++          className='sr-only'
++          onChange={(event) => void handleFile(event.target.files?.[0])}
++        />
++        <p className='text-xs text-muted-foreground'>
++          {t('infoBoard.steps.imageHint')}
++        </p>
++        {problem && (
++          <p role='alert' className='text-xs text-destructive'>
++            {problem}
++          </p>
++        )}
++      </div>
++    </li>
++  )
++}
++
++export function StepsEditor({
++  steps,
++  disabled,
++  onChange,
++}: {
++  steps: InfoStepForm[]
++  disabled?: boolean
++  onChange: (steps: InfoStepForm[]) => void
++}) {
++  const t = useT()
++  const locked = disabled ?? false
++
++  const patch = (key: string, value: StepPatch) =>
++    onChange(
++      steps.map((step) => (step.key === key ? { ...step, ...value } : step))
++    )
++
++  const remove = (key: string) =>
++    onChange(steps.filter((step) => step.key !== key))
++
++  const move = (key: string, direction: -1 | 1) => {
++    const index = steps.findIndex((step) => step.key === key)
++    const target = index + direction
++    if (index < 0 || target < 0 || target >= steps.length) return
++    const next = [...steps]
++    ;[next[index], next[target]] = [next[target], next[index]]
++    onChange(next)
++  }
++
++  return (
++    <section className='space-y-2 rounded-md border p-3'>
++      <div className='space-y-1'>
++        <p className='text-sm font-medium'>{t('infoBoard.steps.title')}</p>
++        <p className='text-xs text-muted-foreground'>
++          {t('infoBoard.steps.description')}
++        </p>
++      </div>
++
++      {steps.length === 0 ? (
++        <p className='py-2 text-sm text-muted-foreground'>
++          {t('infoBoard.steps.empty')}
++        </p>
++      ) : (
++        <ol className='space-y-2'>
++          {steps.map((step, index) => (
++            <StepCard
++              key={step.key}
++              step={step}
++              index={index}
++              count={steps.length}
++              disabled={locked}
++              onPatch={(value) => patch(step.key, value)}
++              onRemove={() => remove(step.key)}
++              onMove={(direction) => move(step.key, direction)}
++            />
++          ))}
++        </ol>
++      )}
++
++      <Button
++        type='button'
++        size='sm'
++        variant='outline'
++        // Langkah baru selalu mendapat kunci baru dari `emptyStep`, jadi dua
++        // klik cepat tidak berbagi kunci yang sama.
++        disabled={locked || steps.length >= INFO_LIMITS.steps}
++        onClick={() => onChange([...steps, emptyStep()])}
++      >
++        <Plus />
++        {t('infoBoard.steps.add')}
++      </Button>
++    </section>
++  )
++}
+diff --git a/src/features/info-board/index.test.tsx b/src/features/info-board/index.test.tsx
+new file mode 100644
+index 0000000..b6d078c
+--- /dev/null
++++ b/src/features/info-board/index.test.tsx
+@@ -0,0 +1,241 @@
++import type { ReactNode } from 'react'
++import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
++import { beforeEach, describe, expect, it, vi } from 'vitest'
++import { render } from 'vitest-browser-react'
++import { userEvent } from 'vitest/browser'
++import { fetchInfoItems, fetchWarehouses } from '@/lib/api/endpoints'
++import type { InfoItem } from '@/lib/api/types'
++import { InfoBoardPage } from './index'
++import { infoStatus } from './shared'
++
++vi.mock('@/lib/api/endpoints', async (importOriginal) => {
++  const actual = await importOriginal<typeof import('@/lib/api/endpoints')>()
++  return {
++    ...actual,
++    fetchInfoItems: vi.fn(),
++    fetchWarehouses: vi.fn(),
++    createInfoItem: vi.fn(),
++    updateInfoItem: vi.fn(),
++    deleteInfoItem: vi.fn(),
++    uploadInfoImage: vi.fn(),
++  }
++})
++
++vi.mock('@/context/page-title-provider', () => ({
++  useSetPageTitle: () => undefined,
++}))
++
++const itemsMock = vi.mocked(fetchInfoItems)
++const warehousesMock = vi.mocked(fetchWarehouses)
++
++function hoursFromNow(hours: number): string {
++  return new Date(Date.now() + hours * 3_600_000).toISOString()
++}
++
++function makeItem(partial: Partial<InfoItem> = {}): InfoItem {
++  return {
++    id: 'info-1',
++    kind: 'ANNOUNCEMENT',
++    title: 'Dock 3 perbaikan',
++    body: 'Dock 3 tidak bisa dipakai.',
++    warehouseId: null,
++    warehouseName: null,
++    sortOrder: 0,
++    isPinned: false,
++    isActive: true,
++    publishedAt: hoursFromNow(-1),
++    expiresAt: null,
++    createdAt: hoursFromNow(-1),
++    updatedAt: hoursFromNow(-1),
++    steps: [],
++    ...partial,
++  }
++}
++
++function renderPage() {
++  const queryClient = new QueryClient({
++    defaultOptions: { queries: { retry: false } },
++  })
++
++  return render(
++    <QueryClientProvider client={queryClient}>
++      <InfoBoardPage />
++    </QueryClientProvider>,
++    {
++      wrapper: ({ children }: { children: ReactNode }) => <>{children}</>,
++    }
++  )
++}
++
++beforeEach(() => {
++  itemsMock.mockResolvedValue([])
++  warehousesMock.mockResolvedValue([])
++})
++
++describe('infoStatus', () => {
++  const now = Date.parse('2026-12-03T10:00:00.000Z')
++
++  it('puts isActive first, then publish time, then expiry', () => {
++    expect(
++      infoStatus(
++        {
++          isActive: false,
++          publishedAt: '2026-12-05T10:00:00.000Z',
++          expiresAt: '2026-11-01T10:00:00.000Z',
++        },
++        now
++      )
++    ).toBe('inactive')
++    expect(
++      infoStatus(
++        {
++          isActive: true,
++          publishedAt: '2026-12-05T10:00:00.000Z',
++          expiresAt: null,
++        },
++        now
++      )
++    ).toBe('scheduled')
++    expect(
++      infoStatus(
++        {
++          isActive: true,
++          publishedAt: '2026-11-05T10:00:00.000Z',
++          expiresAt: '2026-12-03T10:00:00.000Z',
++        },
++        now
++      )
++    ).toBe('expired')
++    expect(
++      infoStatus(
++        {
++          isActive: true,
++          publishedAt: '2026-11-05T10:00:00.000Z',
++          expiresAt: '2026-12-03T10:00:01.000Z',
++        },
++        now
++      )
++    ).toBe('active')
++  })
++})
++
++describe('papan informasi admin', () => {
++  it('shows a scheduled item as "Terjadwal" and an expired one as "Kedaluwarsa"', async () => {
++    itemsMock.mockResolvedValue([
++      makeItem({
++        id: 'future',
++        title: 'Libur perawatan',
++        publishedAt: hoursFromNow(24),
++      }),
++      makeItem({
++        id: 'past',
++        title: 'Dock 2 tutup',
++        publishedAt: hoursFromNow(-48),
++        expiresAt: hoursFromNow(-24),
++      }),
++    ])
++
++    const screen = await renderPage()
++
++    await expect.element(screen.getByText('Terjadwal')).toBeVisible()
++    await expect.element(screen.getByText('Kedaluwarsa')).toBeVisible()
++    await expect.element(screen.getByText('Aktif')).not.toBeInTheDocument()
++  })
++
++  it('marks an inactive item as "Nonaktif" before any date rule', async () => {
++    itemsMock.mockResolvedValue([
++      makeItem({
++        id: 'off',
++        title: 'Draf pengumuman',
++        isActive: false,
++        publishedAt: hoursFromNow(24),
++      }),
++    ])
++
++    const screen = await renderPage()
++
++    await expect.element(screen.getByText('Nonaktif')).toBeVisible()
++    await expect.element(screen.getByText('Terjadwal')).not.toBeInTheDocument()
++  })
++
++  it('shows the warehouse name, or "Semua gudang" when global', async () => {
++    itemsMock.mockResolvedValue([
++      makeItem({
++        id: 'now',
++        title: 'Info gudang',
++        warehouseName: 'Gudang Utama',
++      }),
++      makeItem({ id: 'all', title: 'Info semua' }),
++    ])
++
++    const screen = await renderPage()
++
++    await expect.element(screen.getByText('Aktif').first()).toBeVisible()
++    await expect.element(screen.getByText('Gudang Utama')).toBeVisible()
++    await expect.element(screen.getByText('Semua gudang')).toBeVisible()
++  })
++
++  it('opens the create dialog with the guide step editor', async () => {
++    const screen = await renderPage()
++
++    await screen
++      .getByRole('button', { name: /Tambah informasi/i })
++      .first()
++      .click()
++    await expect
++      .element(screen.getByRole('heading', { name: 'Tambah informasi' }))
++      .toBeVisible()
++
++    // Ganti jenis ke Panduan lewat Select shadcn (radix memakai listbox).
++    await screen.getByRole('combobox').first().click()
++    await userEvent.click(screen.getByRole('option', { name: 'Panduan' }))
++
++    await expect
++      .element(screen.getByRole('button', { name: /Tambah langkah/i }))
++      .toBeVisible()
++  })
++
++  it('asks for confirmation before saving when a guide with steps changes kind', async () => {
++    itemsMock.mockResolvedValue([
++      makeItem({
++        id: 'guide-1',
++        kind: 'GUIDE',
++        title: 'Cara booking',
++        body: '',
++        steps: [
++          {
++            id: 'step-1',
++            sortOrder: 0,
++            title: 'Buka jadwal',
++            body: null,
++            imageUrl: null,
++            videoUrl: null,
++          },
++        ],
++      }),
++    ])
++
++    const screen = await renderPage()
++
++    await screen.getByRole('button', { name: /^Ubah$/ }).click()
++    await screen.getByRole('combobox').first().click()
++    await userEvent.click(screen.getByRole('option', { name: 'Pengumuman' }))
++
++    await expect.element(screen.getByRole('alertdialog')).toBeVisible()
++    await expect
++      .element(screen.getByText(/Mengubah jenis dari Panduan/))
++      .toBeVisible()
++  })
++
++  it('asks for confirmation before deleting an item', async () => {
++    itemsMock.mockResolvedValue([makeItem({ id: 'x', title: 'Hapus saya' })])
++
++    const screen = await renderPage()
++
++    await screen.getByRole('button', { name: /Hapus$/ }).click()
++    await expect.element(screen.getByRole('alertdialog')).toBeVisible()
++    await expect
++      .element(screen.getByText(/"Hapus saya" dihapus permanen/))
++      .toBeVisible()
++  })
++})
+diff --git a/src/features/info-board/index.tsx b/src/features/info-board/index.tsx
+new file mode 100644
+index 0000000..c1c662b
+--- /dev/null
++++ b/src/features/info-board/index.tsx
+@@ -0,0 +1,327 @@
++/**
++ * Papan Informasi (Admin): daftar item yang tampil di Beranda customer.
++ *
++ * Satu tabel, satu dialog, dua dialog konfirmasi. Halaman ini menulis; tampilan
++ * customer-nya ada di Beranda dan tidak diulang di sini (tidak ada pratinjau).
++ */
++import { useMemo, useState } from 'react'
++import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
++import type { ColumnDef } from '@tanstack/react-table'
++import { PencilLine, Pin, Plus, Trash2 } from 'lucide-react'
++import { toast } from 'sonner'
++import { apiErrorMessage } from '@/lib/api/client'
++import { deleteInfoItem, fetchInfoItems } from '@/lib/api/endpoints'
++import type { InfoItem } from '@/lib/api/types'
++import { formatDateTime } from '@/lib/format'
++import { useT } from '@/lib/i18n'
++import { useNow } from '@/hooks/use-now'
++import { Badge } from '@/components/ui/badge'
++import { Button } from '@/components/ui/button'
++import {
++  Card,
++  CardContent,
++  CardDescription,
++  CardHeader,
++  CardTitle,
++} from '@/components/ui/card'
++import { ConfirmDialog } from '@/components/confirm-dialog'
++import { DataTable, DataTableColumnHeader } from '@/components/data-table'
++import { Main } from '@/components/layout/main'
++import { PageHeader } from '@/components/page-header'
++import { ErrorBlock, LoadingBlock } from '@/components/query-state'
++import { InfoItemDialog } from './components/item-dialog'
++import {
++  infoKindLabelKey,
++  infoStatus,
++  infoStatusLabelKey,
++  type InfoStatus,
++} from './shared'
++
++const STATUS_BADGE: Record<InfoStatus, string> = {
++  active:
++    'border-emerald-300 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300',
++  scheduled:
++    'border-sky-300 text-sky-700 dark:border-sky-800 dark:text-sky-300',
++  expired: 'border-border text-muted-foreground',
++  inactive: 'border-border text-muted-foreground',
++}
++
++export function InfoBoardPage() {
++  const t = useT()
++  const queryClient = useQueryClient()
++  // Jadwal berjalan terus; status baris tidak boleh membeku pada saat halaman
++  // dibuka saja.
++  const now = useNow().getTime()
++  const [createOpen, setCreateOpen] = useState(false)
++  // `undefined` = dialog tertutup; `null` di dalam `editing` berarti item baru,
++  // jadi dialog ubah selalu terbuka untuk item yang sudah ada.
++  const [editing, setEditing] = useState<InfoItem | null | undefined>(undefined)
++  const [deleting, setDeleting] = useState<InfoItem | null>(null)
++
++  const items = useQuery({
++    queryKey: ['info', 'items'],
++    queryFn: fetchInfoItems,
++  })
++
++  const remove = useMutation({
++    mutationFn: (id: string) => deleteInfoItem(id),
++    onSuccess: () => {
++      toast.success(t('infoBoard.deleted'))
++      void queryClient.invalidateQueries({ queryKey: ['info'] })
++      setDeleting(null)
++    },
++    onError: (error) => toast.error(apiErrorMessage(error)),
++  })
++
++  const columns = useMemo<ColumnDef<InfoItem>[]>(
++    () => [
++      {
++        accessorFn: (item) => t(infoKindLabelKey[item.kind]),
++        id: 'kind',
++        meta: { label: t('infoBoard.col.kind') },
++        header: ({ column }) => (
++          <DataTableColumnHeader
++            column={column}
++            title={t('infoBoard.col.kind')}
++          />
++        ),
++        cell: ({ row }) => (
++          <Badge variant='outline'>
++            {t(infoKindLabelKey[row.original.kind])}
++          </Badge>
++        ),
++      },
++      {
++        accessorKey: 'title',
++        enableGlobalFilter: true,
++        meta: { label: t('infoBoard.col.title'), cellClassName: 'font-medium' },
++        header: ({ column }) => (
++          <DataTableColumnHeader
++            column={column}
++            title={t('infoBoard.col.title')}
++          />
++        ),
++        cell: ({ row }) => (
++          <div className='flex items-center gap-2'>
++            {row.original.isPinned && (
++              <Pin
++                className='size-3.5 shrink-0 text-muted-foreground'
++                aria-label={t('infoBoard.pinned')}
++              />
++            )}
++            <div className='min-w-0'>
++              <p className='truncate'>{row.original.title}</p>
++              {row.original.kind === 'GUIDE' &&
++                row.original.steps.length > 0 && (
++                  <p className='text-xs text-muted-foreground'>
++                    {t('infoBoard.stepCount', {
++                      count: row.original.steps.length,
++                    })}
++                  </p>
++                )}
++            </div>
++          </div>
++        ),
++      },
++      {
++        id: 'target',
++        accessorFn: (item) =>
++          item.warehouseName ?? t('infoBoard.allWarehouses'),
++        enableGlobalFilter: true,
++        meta: {
++          label: t('infoBoard.col.target'),
++          cellClassName: 'text-sm text-muted-foreground',
++        },
++        header: ({ column }) => (
++          <DataTableColumnHeader
++            column={column}
++            title={t('infoBoard.col.target')}
++          />
++        ),
++        cell: ({ row }) =>
++          row.original.warehouseName ?? t('infoBoard.allWarehouses'),
++      },
++      {
++        id: 'status',
++        accessorFn: (item) => infoStatus(item, now),
++        enableGlobalFilter: false,
++        meta: { label: t('infoBoard.col.status') },
++        header: ({ column }) => (
++          <DataTableColumnHeader
++            column={column}
++            title={t('infoBoard.col.status')}
++          />
++        ),
++        cell: ({ row }) => {
++          const status = infoStatus(row.original, now)
++          return (
++            <div className='space-y-0.5'>
++              <Badge variant='outline' className={STATUS_BADGE[status]}>
++                {t(infoStatusLabelKey[status])}
++              </Badge>
++              {status === 'scheduled' && (
++                <p className='text-xs text-muted-foreground'>
++                  {formatDateTime(row.original.publishedAt)}
++                </p>
++              )}
++              {status === 'expired' && row.original.expiresAt && (
++                <p className='text-xs text-muted-foreground'>
++                  {formatDateTime(row.original.expiresAt)}
++                </p>
++              )}
++            </div>
++          )
++        },
++      },
++      {
++        id: 'sortOrder',
++        accessorFn: (item) => item.sortOrder ?? 0,
++        enableGlobalFilter: false,
++        meta: {
++          label: t('infoBoard.col.order'),
++          cellClassName: 'text-sm tabular-nums',
++        },
++        header: ({ column }) => (
++          <DataTableColumnHeader
++            column={column}
++            title={t('infoBoard.col.order')}
++          />
++        ),
++      },
++      {
++        id: 'actions',
++        enableSorting: false,
++        enableHiding: false,
++        meta: {
++          label: t('infoBoard.col.actions'),
++          headerClassName: 'text-right',
++          cellClassName: 'text-right',
++        },
++        header: () => <span>{t('infoBoard.col.actions')}</span>,
++        cell: ({ row }) => (
++          <div className='flex justify-end gap-1'>
++            <Button
++              size='sm'
++              variant='outline'
++              title={t('infoBoard.edit')}
++              onClick={() => setEditing(row.original)}
++            >
++              <PencilLine />
++              {t('common.edit')}
++            </Button>
++            <Button
++              size='sm'
++              variant='ghost'
++              className='text-destructive hover:text-destructive'
++              title={t('infoBoard.delete')}
++              onClick={() => setDeleting(row.original)}
++            >
++              <Trash2 />
++              {t('infoBoard.delete')}
++            </Button>
++          </div>
++        ),
++      },
++    ],
++    [now, t]
++  )
++
++  const list = items.data
++
++  return (
++    <Main className='flex flex-1 flex-col gap-6'>
++      <PageHeader
++        title={t('infoBoard.title')}
++        description={t('infoBoard.description')}
++        actions={
++          <Button size='sm' onClick={() => setCreateOpen(true)}>
++            <Plus /> {t('infoBoard.create')}
++          </Button>
++        }
++      />
++
++      <Card>
++        <CardHeader>
++          <CardTitle className='text-base'>
++            {t('infoBoard.listTitle')}
++          </CardTitle>
++          <CardDescription>
++            {list
++              ? t('infoBoard.count', { count: list.length })
++              : t('common.loading')}
++          </CardDescription>
++        </CardHeader>
++        <CardContent>
++          {items.isPending ? (
++            <LoadingBlock label={t('infoBoard.loading')} />
++          ) : items.isError ? (
++            <ErrorBlock
++              error={items.error}
++              onRetry={() => void items.refetch()}
++            />
++          ) : list && list.length === 0 ? (
++            // Tanpa item, tabel kosong hanya memberi kalimat. Tombol di sini
++            // memendekkan jalan dari "belum ada apa-apa" ke isian pertama.
++            <div className='flex flex-col items-center gap-3 py-8 text-center'>
++              <p className='text-sm text-muted-foreground'>
++                {t('infoBoard.empty')}
++              </p>
++              <Button
++                size='sm'
++                variant='outline'
++                onClick={() => setCreateOpen(true)}
++              >
++                <Plus /> {t('infoBoard.create')}
++              </Button>
++            </div>
++          ) : (
++            <DataTable
++              columns={columns}
++              data={list ?? []}
++              getRowId={(item) => item.id}
++              emptyMessage={t('infoBoard.empty')}
++              searchPlaceholder={t('infoBoard.searchPlaceholder')}
++            />
++          )}
++        </CardContent>
++      </Card>
++
++      {createOpen && (
++        <InfoItemDialog
++          item={null}
++          open
++          onOpenChange={(open) => {
++            if (!open) setCreateOpen(false)
++          }}
++        />
++      )}
++
++      {editing && (
++        <InfoItemDialog
++          key={editing.id}
++          item={editing}
++          open
++          onOpenChange={(open) => {
++            if (!open) setEditing(undefined)
++          }}
++        />
++      )}
++
++      <ConfirmDialog
++        open={deleting !== null}
++        onOpenChange={(open) => {
++          if (!open) setDeleting(null)
++        }}
++        destructive
++        isLoading={remove.isPending}
++        title={t('infoBoard.deleteTitle')}
++        desc={t('infoBoard.deleteBody', { title: deleting?.title ?? '' })}
++        cancelBtnText={t('common.cancel')}
++        confirmText={t('infoBoard.delete')}
++        handleConfirm={() => {
++          if (deleting) remove.mutate(deleting.id)
++        }}
++      />
++    </Main>
++  )
++}
+diff --git a/src/features/info-board/shared.ts b/src/features/info-board/shared.ts
+new file mode 100644
+index 0000000..38bf77a
+--- /dev/null
++++ b/src/features/info-board/shared.ts
+@@ -0,0 +1,180 @@
++/**
++ * Papan Informasi ΓÇö layar Admin yang menulis isi papan di Beranda customer.
++ *
++ * Berkas ini memuat potongan yang dipakai lebih dari satu tempat di fitur:
++ * label jenis, aturan status baris, dan pembentuk isian dari item. Aturan
++ * status sengaja satu fungsi: tabel, dialog, dan tes harus sepakat tentang
++ * arti "Terjadwal" dan "Kedaluwarsa".
++ */
++import type { InfoItem, InfoKind } from '@/lib/api/types'
++import type { MessageKey } from '@/lib/i18n/translate'
++
++export const INFO_KINDS: InfoKind[] = ['ANNOUNCEMENT', 'HOURS', 'GUIDE']
++
++export const infoKindLabelKey = {
++  ANNOUNCEMENT: 'infoBoard.kind.announcement',
++  HOURS: 'infoBoard.kind.hours',
++  GUIDE: 'infoBoard.kind.guide',
++} as const satisfies Record<InfoKind, MessageKey>
++
++/**
++ * Status satu baris, dihitung saat gambar (bukan disimpan): jam berjalan terus
++ * setelah halaman dibuka, jadi item terjadwal harus berubah sendiri.
++ *
++ * Urutannya mengikuti spesifikasi: nonaktif lebih dulu ΓÇö item yang dimatikan
++ * Admin tidak tayang besok pun, jadi tanggalnya tidak boleh menutupi fakta itu.
++ */
++export type InfoStatus = 'inactive' | 'scheduled' | 'expired' | 'active'
++
++export const infoStatusLabelKey = {
++  inactive: 'infoBoard.status.inactive',
++  scheduled: 'infoBoard.status.scheduled',
++  expired: 'infoBoard.status.expired',
++  active: 'infoBoard.status.active',
++} as const satisfies Record<InfoStatus, MessageKey>
++
++export function infoStatus(
++  item: Pick<InfoItem, 'isActive' | 'publishedAt' | 'expiresAt'>,
++  now: number = Date.now()
++): InfoStatus {
++  if (item.isActive === false) return 'inactive'
++  if (new Date(item.publishedAt).getTime() > now) return 'scheduled'
++  if (item.expiresAt && new Date(item.expiresAt).getTime() <= now) {
++    return 'expired'
++  }
++  return 'active'
++}
++
++/** Batas server, dipakai juga untuk penghitung dan `maxLength` di form. */
++export const INFO_LIMITS = {
++  title: 120,
++  body: 4000,
++  stepTitle: 120,
++  stepBody: 2000,
++  steps: 30,
++  /** Heuristik ungguhan di peramban; server tetap menolak berkas besar. */
++  imageMaxEdge: 1600,
++} as const
++
++/** Langkah dalam bentuk isian; `key` hanya untuk React, bukan untuk server. */
++export type InfoStepForm = {
++  key: string
++  title: string
++  body: string
++  imageUrl: string | null
++  videoUrl: string
++}
++
++/** Nilai mentah form. Tanggal berbentuk `datetime-local` atau kosong. */
++export type InfoForm = {
++  kind: InfoKind
++  title: string
++  body: string
++  warehouseId: string
++  isPinned: boolean
++  isActive: boolean
++  publishedAt: string
++  expiresAt: string
++  steps: InfoStepForm[]
++}
++
++let stepCounter = 0
++export function newStepKey() {
++  stepCounter += 1
++  return `step-${stepCounter}`
++}
++
++export function emptyStep(): InfoStepForm {
++  return {
++    key: newStepKey(),
++    title: '',
++    body: '',
++    imageUrl: null,
++    videoUrl: '',
++  }
++}
++
++function pad(value: number) {
++  return String(value).padStart(2, '0')
++}
++
++/**
++ * ISO ΓåÆ nilai `datetime-local` dalam jam perangkat.
++ *
++ * `datetime-local` tidak membawa zona, jadi konversi lewat waktu lokal
++ * pengguna: Admin mengetik jam dinding, bukan jam UTC.
++ */
++export function isoToLocalInput(iso: string | null | undefined): string {
++  if (!iso) return ''
++  const date = new Date(iso)
++  if (Number.isNaN(date.getTime())) return ''
++  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
++    date.getDate()
++  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`
++}
++
++/** Nilai `datetime-local` ΓåÆ ISO; kosong berarti null (terbit sekarang). */
++export function localInputToIso(value: string): string | null {
++  if (!value) return null
++  const date = new Date(value)
++  if (Number.isNaN(date.getTime())) return null
++  return date.toISOString()
++}
++
++/** Isian dialog dari item yang sedang diubah; `null` untuk item baru. */
++export function formFromItem(item: InfoItem | null): InfoForm {
++  if (!item) {
++    return {
++      kind: 'ANNOUNCEMENT',
++      title: '',
++      body: '',
++      warehouseId: '',
++      isPinned: false,
++      isActive: true,
++      publishedAt: '',
++      expiresAt: '',
++      steps: [],
++    }
++  }
++  return {
++    kind: item.kind,
++    title: item.title,
++    body: item.body,
++    warehouseId: item.warehouseId ? String(item.warehouseId) : '',
++    isPinned: item.isPinned,
++    isActive: item.isActive ?? true,
++    publishedAt: isoToLocalInput(item.publishedAt),
++    expiresAt: isoToLocalInput(item.expiresAt),
++    steps: item.steps.map((step) => ({
++      key: step.id,
++      title: step.title ?? '',
++      body: step.body ?? '',
++      imageUrl: step.imageUrl,
++      videoUrl: step.videoUrl ?? '',
++    })),
++  }
++}
++
++/** Langkah terisi = punya isi yang akan dikirim server. */
++export function filledSteps(form: InfoForm): InfoStepForm[] {
++  return form.steps.filter(
++    (step) =>
++      step.title.trim() ||
++      step.body.trim() ||
++      step.imageUrl ||
++      step.videoUrl.trim()
++  )
++}
++
++/**
++ * Nama field dari `details[].path` pada `VALIDATION_ERROR`, mis. `steps.2.title`
++ * ΓåÆ `steps`. Path kosong berarti kesalahan berlaku untuk seluruh isian.
++ */
++export function errorFieldFromDetails(details: unknown): string | null {
++  if (!Array.isArray(details)) return null
++  for (const entry of details) {
++    const path = (entry as { path?: unknown })?.path
++    if (typeof path === 'string' && path) return path.split('.')[0]
++  }
++  return null
++}
+diff --git a/src/features/info-board/validation.ts b/src/features/info-board/validation.ts
+new file mode 100644
+index 0000000..bfeaeeb
+--- /dev/null
++++ b/src/features/info-board/validation.ts
+@@ -0,0 +1,49 @@
++/**
++ * Validasi form Papan Informasi yang bisa dijelaskan sebelum menyentuh
++ * jaringan. Aturan sebenarnya tetap di server (`server/src/modules/info/
++ * validate.ts`); fungsi ini hanya menangkap kesalahan yang menyebalkan untuk
++ * ditunggu lewat balasan 400.
++ */
++import type { MessageKey, Vars } from '@/lib/i18n/translate'
++import { INFO_LIMITS, localInputToIso, type InfoForm } from './shared'
++
++export type InfoValidationProblem = {
++  messageKey: MessageKey
++  vars?: Vars
++}
++
++export function validateInfoForm(form: InfoForm): InfoValidationProblem | null {
++  const title = form.title.trim()
++  const body = form.body.trim()
++
++  if (!title || title.length > INFO_LIMITS.title) {
++    return { messageKey: 'infoBoard.validation.title' }
++  }
++  if (form.body.length > INFO_LIMITS.body) {
++    return { messageKey: 'infoBoard.validation.body' }
++  }
++  if (form.kind !== 'GUIDE' && !body) {
++    return { messageKey: 'infoBoard.validation.body' }
++  }
++
++  const published = localInputToIso(form.publishedAt)
++  const expires = localInputToIso(form.expiresAt)
++  if (published && expires && new Date(expires) <= new Date(published)) {
++    return { messageKey: 'infoBoard.validation.expires' }
++  }
++
++  if (form.kind !== 'GUIDE') return null
++  if (!body && form.steps.length === 0) {
++    return { messageKey: 'infoBoard.validation.guideContent' }
++  }
++  for (const [index, step] of form.steps.entries()) {
++    const video = step.videoUrl.trim()
++    if (video && !video.startsWith('https://')) {
++      return {
++        messageKey: 'infoBoard.validation.video',
++        vars: { number: index + 1 },
++      }
++    }
++  }
++  return null
++}
+diff --git a/src/lib/i18n/messages/en/common.ts b/src/lib/i18n/messages/en/common.ts
+index 4439761..74be7b6 100644
+--- a/src/lib/i18n/messages/en/common.ts
++++ b/src/lib/i18n/messages/en/common.ts
+@@ -190,20 +190,21 @@ export const common: Record<keyof typeof idCommon, string> = {
+   'nav.operations': 'Operations',
+   'nav.checkerScan': 'Checker Scan',
+   'nav.todayQueue': "Today's Queue",
+   'nav.dockBoard': 'Dock Board',
+   'nav.liveMap': 'Live Map',
+   'nav.warehouseMap': 'Warehouse Map',
+   'nav.other': 'Other',
+   'nav.dashboard': 'Dashboard',
+   'nav.management': 'Management',
+   'nav.masterData': 'Master Data',
++  'nav.infoBoard': 'Information Board',
+   'nav.settings': 'Settings',
+ 
+   'theme.label': 'Appearance',
+   'theme.current': 'Theme: {theme}',
+   'theme.appearance': 'Appearance',
+   'theme.light': 'Light',
+   'theme.dark': 'Dark',
+   'theme.system': 'Follow system',
+   'theme.switchLabel': 'Change theme',
+ 
+diff --git a/src/lib/i18n/messages/en/index.ts b/src/lib/i18n/messages/en/index.ts
+index 767b1f4..c2cbc25 100644
+--- a/src/lib/i18n/messages/en/index.ts
++++ b/src/lib/i18n/messages/en/index.ts
+@@ -1,38 +1,40 @@
+ import type { MessageKey } from '../id'
+ import { account } from './account'
+ import { approvals } from './approvals'
+ import { auth } from './auth'
+ import { bookings } from './bookings'
+ import { common } from './common'
+ import { customerDashboardEn } from './customer-dashboard'
+ import { dashboard } from './dashboard'
+ import { dock } from './dock'
+ import { history } from './history'
++import { infoBoard } from './info-board'
+ import { master } from './master'
+ import { map } from './map'
+ import { ops } from './ops'
+ import { queue } from './queue'
+ import { reports } from './reports'
+ import { settings } from './settings'
+ import { ticket } from './ticket'
+ import { users } from './users'
+ 
+ export const en: Record<MessageKey, string> = {
+   ...common,
+   ...auth,
+   ...account,
+   ...approvals,
+   ...bookings,
+   ...ticket,
+   ...reports,
+   ...customerDashboardEn,
+   ...dashboard,
+   ...history,
++  ...infoBoard,
+   ...queue,
+   ...dock,
+   ...master,
+   ...map,
+   ...ops,
+   ...users,
+   ...settings,
+ }
+diff --git a/src/lib/i18n/messages/en/info-board.ts b/src/lib/i18n/messages/en/info-board.ts
+new file mode 100644
+index 0000000..eaba9e6
+--- /dev/null
++++ b/src/lib/i18n/messages/en/info-board.ts
+@@ -0,0 +1,111 @@
++import type { MessageKey } from '../id'
++
++export const infoBoard: Record<
++  Extract<MessageKey, `infoBoard.${string}`>,
++  string
++> = {
++  'infoBoard.title': 'Information Board',
++  'infoBoard.description':
++    'Announcements, office hours, and guides shown on the customer dashboard.',
++  'infoBoard.create': 'Add information',
++  'infoBoard.listTitle': 'Information list',
++  'infoBoard.count': '{count} items.',
++  'infoBoard.loading': 'Loading informationΓÇª',
++  'infoBoard.empty':
++    'No information yet. Add the first announcement for customers.',
++  'infoBoard.searchPlaceholder': 'Search title',
++
++  'infoBoard.kind.announcement': 'Announcement',
++  'infoBoard.kind.hours': 'Office hours',
++  'infoBoard.kind.guide': 'Guide',
++
++  'infoBoard.status.active': 'Active',
++  'infoBoard.status.scheduled': 'Scheduled',
++  'infoBoard.status.expired': 'Expired',
++  'infoBoard.status.inactive': 'Inactive',
++
++  'infoBoard.col.kind': 'Type',
++  'infoBoard.col.title': 'Title',
++  'infoBoard.col.target': 'Target',
++  'infoBoard.col.status': 'Status',
++  'infoBoard.col.order': 'Order',
++  'infoBoard.col.actions': 'Actions',
++
++  'infoBoard.allWarehouses': 'All warehouses',
++  'infoBoard.pinned': 'Pinned',
++  'infoBoard.stepCount': '{count} steps',
++
++  'infoBoard.createTitle': 'Add information',
++  'infoBoard.createDesc':
++    'Information appears on the customer dashboard according to its warehouse target and validity.',
++  'infoBoard.editTitle': 'Edit information',
++  'infoBoard.editDesc':
++    'Update the content, target, and validity of this information.',
++  'infoBoard.createAction': 'Add',
++  'infoBoard.saveAction': 'Save',
++  'infoBoard.saved': 'Information saved',
++  'infoBoard.created': 'Information added',
++  'infoBoard.edit': 'Edit information',
++
++  'infoBoard.delete': 'Delete',
++  'infoBoard.deleteTitle': 'Delete information?',
++  'infoBoard.deleteBody':
++    '"{title}" will be removed permanently, including its steps and images.',
++  'infoBoard.deleted': 'Information deleted',
++
++  'infoBoard.kindChangeTitle': 'Discard guide steps?',
++  'infoBoard.kindChangeBody':
++    'This item still has {count} steps. Changing the type away from Guide discards all steps when saved.',
++  'infoBoard.kindChangeConfirm': 'Change type and discard steps',
++
++  'infoBoard.label.kind': 'Type',
++  'infoBoard.label.title': 'Title',
++  'infoBoard.label.body': 'Content',
++  'infoBoard.label.warehouse': 'Warehouse target',
++  'infoBoard.label.publishedAt': 'Publish',
++  'infoBoard.label.expiresAt': 'Expires',
++  'infoBoard.label.isPinned': 'Pin to top',
++  'infoBoard.label.isActive': 'Active',
++  'infoBoard.label.order': 'Order',
++
++  'infoBoard.hint.publishedAt': 'Leave blank to publish now.',
++  'infoBoard.hint.expiresAt': 'Leave blank if it never expires.',
++  'infoBoard.hint.warehouse': 'Blank means all warehouses.',
++  'infoBoard.hint.pinned': 'Pinned items appear first.',
++  'infoBoard.hint.active':
++    'Inactive items do not appear on the customer dashboard.',
++  'infoBoard.placeholder.title': 'e.g. Dock 3 maintenance',
++  'infoBoard.placeholder.body':
++    'Write the information. Line breaks are kept; HTML is not rendered.',
++
++  'infoBoard.steps.title': 'Guide steps',
++  'infoBoard.steps.description':
++    'Steps appear in the order below. Each step needs at least one of title, content, image, or video.',
++  'infoBoard.steps.add': 'Add step',
++  'infoBoard.steps.empty': 'No steps yet. A guide may only have content.',
++  'infoBoard.steps.remove': 'Remove step',
++  'infoBoard.steps.up': 'Move up',
++  'infoBoard.steps.down': 'Move down',
++  'infoBoard.steps.number': 'Step {number}',
++  'infoBoard.steps.labelTitle': 'Step title',
++  'infoBoard.steps.labelBody': 'Step content',
++  'infoBoard.steps.labelVideo': 'Video link',
++  'infoBoard.steps.videoHint':
++    'An https:// link (e.g. YouTube). Nothing is uploaded.',
++  'infoBoard.steps.upload': 'Upload image',
++  'infoBoard.steps.replaceImage': 'Replace image',
++  'infoBoard.steps.removeImage': 'Remove image',
++  'infoBoard.steps.uploading': 'UploadingΓÇª',
++  'infoBoard.steps.imageHint': 'PNG or JPG, scaled down before upload.',
++  'infoBoard.steps.unreadable': 'The image file could not be read.',
++
++  'infoBoard.validation.title': 'Title is required (max 120 characters).',
++  'infoBoard.validation.body':
++    'Content is required for this type (max 4000 characters).',
++  'infoBoard.validation.guideContent':
++    'A guide needs content or at least one step.',
++  'infoBoard.validation.expires': 'Expiry must be after the publish time.',
++  'infoBoard.validation.stepContent': 'Step {number} is still empty.',
++  'infoBoard.validation.video':
++    'The video link in step {number} must start with https://.',
++} as const
+diff --git a/src/lib/i18n/messages/id/common.ts b/src/lib/i18n/messages/id/common.ts
+index b93d06b..30a3289 100644
+--- a/src/lib/i18n/messages/id/common.ts
++++ b/src/lib/i18n/messages/id/common.ts
+@@ -188,20 +188,21 @@ export const common = {
+   'nav.operations': 'Operasional',
+   'nav.checkerScan': 'Scan Checker',
+   'nav.todayQueue': 'Antrean Hari Ini',
+   'nav.dockBoard': 'Papan Dock',
+   'nav.liveMap': 'Denah Langsung',
+   'nav.warehouseMap': 'Denah Gudang',
+   'nav.other': 'Lainnya',
+   'nav.dashboard': 'Dashboard',
+   'nav.management': 'Manajemen',
+   'nav.masterData': 'Master Data',
++  'nav.infoBoard': 'Papan Informasi',
+   'nav.settings': 'Pengaturan',
+ 
+   'theme.label': 'Tampilan',
+   'theme.current': 'Tema: {theme}',
+   'theme.appearance': 'Tampilan',
+   'theme.light': 'Terang',
+   'theme.dark': 'Gelap',
+   'theme.system': 'Ikuti sistem',
+   'theme.switchLabel': 'Ubah tema tampilan',
+ 
+diff --git a/src/lib/i18n/messages/id/index.ts b/src/lib/i18n/messages/id/index.ts
+index f7c653b..642b006 100644
+--- a/src/lib/i18n/messages/id/index.ts
++++ b/src/lib/i18n/messages/id/index.ts
+@@ -1,19 +1,20 @@
+ import { account } from './account'
+ import { approvals } from './approvals'
+ import { auth } from './auth'
+ import { bookings } from './bookings'
+ import { common } from './common'
+ import { customerDashboard } from './customer-dashboard'
+ import { dashboard } from './dashboard'
+ import { dock } from './dock'
+ import { history } from './history'
++import { infoBoard } from './info-board'
+ import { master } from './master'
+ import { map } from './map'
+ import { ops } from './ops'
+ import { queue } from './queue'
+ import { reports } from './reports'
+ import { settings } from './settings'
+ import { ticket } from './ticket'
+ import { users } from './users'
+ 
+ /** Kamus sumber. Setiap kunci bahasa Inggris wajib ada untuk kunci di sini. */
+@@ -21,20 +22,21 @@ export const id = {
+   ...common,
+   ...auth,
+   ...account,
+   ...approvals,
+   ...bookings,
+   ...ticket,
+   ...reports,
+   ...customerDashboard,
+   ...dashboard,
+   ...history,
++  ...infoBoard,
+   ...queue,
+   ...dock,
+   ...master,
+   ...map,
+   ...ops,
+   ...users,
+   ...settings,
+ }
+ 
+ export type MessageKey = keyof typeof id
+diff --git a/src/lib/i18n/messages/id/info-board.ts b/src/lib/i18n/messages/id/info-board.ts
+new file mode 100644
+index 0000000..7d4ba78
+--- /dev/null
++++ b/src/lib/i18n/messages/id/info-board.ts
+@@ -0,0 +1,106 @@
++export const infoBoard = {
++  'infoBoard.title': 'Papan Informasi',
++  'infoBoard.description':
++    'Pengumuman, jam kantor, dan panduan yang tampil di Beranda customer.',
++  'infoBoard.create': 'Tambah informasi',
++  'infoBoard.listTitle': 'Daftar informasi',
++  'infoBoard.count': '{count} informasi.',
++  'infoBoard.loading': 'Memuat informasi...',
++  'infoBoard.empty':
++    'Belum ada informasi. Tambah pengumuman pertama untuk customer.',
++  'infoBoard.searchPlaceholder': 'Cari judul informasi',
++
++  'infoBoard.kind.announcement': 'Pengumuman',
++  'infoBoard.kind.hours': 'Jam kantor',
++  'infoBoard.kind.guide': 'Panduan',
++
++  'infoBoard.status.active': 'Aktif',
++  'infoBoard.status.scheduled': 'Terjadwal',
++  'infoBoard.status.expired': 'Kedaluwarsa',
++  'infoBoard.status.inactive': 'Nonaktif',
++
++  'infoBoard.col.kind': 'Jenis',
++  'infoBoard.col.title': 'Judul',
++  'infoBoard.col.target': 'Sasaran',
++  'infoBoard.col.status': 'Status',
++  'infoBoard.col.order': 'Urutan',
++  'infoBoard.col.actions': 'Aksi',
++
++  'infoBoard.allWarehouses': 'Semua gudang',
++  'infoBoard.pinned': 'Disematkan',
++  'infoBoard.stepCount': '{count} langkah',
++
++  'infoBoard.createTitle': 'Tambah informasi',
++  'infoBoard.createDesc':
++    'Informasi tampil di Beranda customer sesuai sasaran gudang dan masa berlakunya.',
++  'infoBoard.editTitle': 'Ubah informasi',
++  'infoBoard.editDesc':
++    'Perbarui isi, sasaran, dan masa berlaku informasi ini.',
++  'infoBoard.createAction': 'Tambah',
++  'infoBoard.saveAction': 'Simpan',
++  'infoBoard.saved': 'Informasi disimpan',
++  'infoBoard.created': 'Informasi ditambahkan',
++  'infoBoard.edit': 'Ubah informasi',
++
++  'infoBoard.delete': 'Hapus',
++  'infoBoard.deleteTitle': 'Hapus informasi?',
++  'infoBoard.deleteBody':
++    '"{title}" dihapus permanen, termasuk langkah dan gambarnya.',
++  'infoBoard.deleted': 'Informasi dihapus',
++
++  'infoBoard.kindChangeTitle': 'Buang langkah panduan?',
++  'infoBoard.kindChangeBody':
++    'Item ini masih punya {count} langkah. Mengubah jenis dari Panduan akan membuang seluruh langkah saat disimpan.',
++  'infoBoard.kindChangeConfirm': 'Ubah jenis dan buang langkah',
++
++  'infoBoard.label.kind': 'Jenis',
++  'infoBoard.label.title': 'Judul',
++  'infoBoard.label.body': 'Isi',
++  'infoBoard.label.warehouse': 'Sasaran gudang',
++  'infoBoard.label.publishedAt': 'Terbit',
++  'infoBoard.label.expiresAt': 'Kedaluwarsa',
++  'infoBoard.label.isPinned': 'Sematkan di atas',
++  'infoBoard.label.isActive': 'Aktif',
++  'infoBoard.label.order': 'Urutan',
++
++  'infoBoard.hint.publishedAt': 'Kosongkan untuk terbit sekarang.',
++  'infoBoard.hint.expiresAt': 'Kosongkan bila tidak kedaluwarsa.',
++  'infoBoard.hint.warehouse': 'Kosong berarti semua gudang.',
++  'infoBoard.hint.pinned': 'Item disematkan tampil lebih dulu.',
++  'infoBoard.hint.active': 'Item nonaktif tidak tampil di Beranda customer.',
++  'infoBoard.placeholder.title': 'Mis. Dock 3 perbaikan',
++  'infoBoard.placeholder.body':
++    'Isi informasi. Baris baru dipertahankan; HTML tidak dirender.',
++
++  'infoBoard.steps.title': 'Langkah panduan',
++  'infoBoard.steps.description':
++    'Urutan langkah mengikuti urutan di bawah. Setiap langkah minimal berisi salah satu dari judul, isi, gambar, atau video.',
++  'infoBoard.steps.add': 'Tambah langkah',
++  'infoBoard.steps.empty': 'Belum ada langkah. Panduan boleh hanya berisi isi.',
++  'infoBoard.steps.remove': 'Hapus langkah',
++  'infoBoard.steps.up': 'Naikkan',
++  'infoBoard.steps.down': 'Turunkan',
++  'infoBoard.steps.number': 'Langkah {number}',
++  'infoBoard.steps.labelTitle': 'Judul langkah',
++  'infoBoard.steps.labelBody': 'Isi langkah',
++  'infoBoard.steps.labelVideo': 'Tautan video',
++  'infoBoard.steps.videoHint':
++    'Tautan https:// (mis. YouTube). Tidak diunggah.',
++  'infoBoard.steps.upload': 'Unggah gambar',
++  'infoBoard.steps.replaceImage': 'Ganti gambar',
++  'infoBoard.steps.removeImage': 'Hapus gambar',
++  'infoBoard.steps.uploading': 'Mengunggah...',
++  'infoBoard.steps.imageHint':
++    'PNG atau JPG, diperkecil otomatis sebelum diunggah.',
++  'infoBoard.steps.unreadable': 'Berkas gambar tidak bisa dibaca.',
++
++  'infoBoard.validation.title': 'Judul wajib diisi (maks. 120 karakter).',
++  'infoBoard.validation.body':
++    'Isi wajib diisi untuk jenis ini (maks. 4000 karakter).',
++  'infoBoard.validation.guideContent':
++    'Panduan butuh isi atau minimal satu langkah.',
++  'infoBoard.validation.expires': 'Kedaluwarsa harus setelah waktu terbit.',
++  'infoBoard.validation.stepContent': 'Langkah {number} belum berisi apa pun.',
++  'infoBoard.validation.video':
++    'Tautan video langkah {number} harus diawali https://.',
++} as const
+diff --git a/src/routeTree.gen.ts b/src/routeTree.gen.ts
+index 52c52f8..ff38ef3 100644
+--- a/src/routeTree.gen.ts
++++ b/src/routeTree.gen.ts
+@@ -15,20 +15,21 @@ import { Route as errors401RouteImport } from './routes/(errors)/401'
+ import { Route as errors403RouteImport } from './routes/(errors)/403'
+ import { Route as errors404RouteImport } from './routes/(errors)/404'
+ import { Route as errors500RouteImport } from './routes/(errors)/500'
+ import { Route as errors503RouteImport } from './routes/(errors)/503'
+ import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+ import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
+ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+ import { Route as AuthenticatedDockRouteImport } from './routes/_authenticated/dock'
+ import { Route as AuthenticatedHistoryRouteImport } from './routes/_authenticated/history'
+ import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
++import { Route as AuthenticatedInfoBoardRouteImport } from './routes/_authenticated/info-board'
+ import { Route as AuthenticatedMapRouteImport } from './routes/_authenticated/map'
+ import { Route as AuthenticatedMasterRouteImport } from './routes/_authenticated/master'
+ import { Route as AuthenticatedQueueRouteImport } from './routes/_authenticated/queue'
+ import { Route as AuthenticatedReportsRouteRouteImport } from './routes/_authenticated/reports/route'
+ import { Route as AuthenticatedScanRouteImport } from './routes/_authenticated/scan'
+ import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+ import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
+ import { Route as AuthenticatedWarehouseMapRouteImport } from './routes/_authenticated/warehouse-map'
+ import { Route as TTokenRouteImport } from './routes/t/$token'
+ import { Route as AuthenticatedBookingsIndexRouteImport } from './routes/_authenticated/bookings/index'
+@@ -96,20 +97,25 @@ const AuthenticatedDockRoute = AuthenticatedDockRouteImport.update({
+ const AuthenticatedHistoryRoute = AuthenticatedHistoryRouteImport.update({
+   id: '/history',
+   path: '/history',
+   getParentRoute: () => AuthenticatedRouteRoute,
+ } as any)
+ const AuthenticatedHomeRoute = AuthenticatedHomeRouteImport.update({
+   id: '/home',
+   path: '/home',
+   getParentRoute: () => AuthenticatedRouteRoute,
+ } as any)
++const AuthenticatedInfoBoardRoute = AuthenticatedInfoBoardRouteImport.update({
++  id: '/info-board',
++  path: '/info-board',
++  getParentRoute: () => AuthenticatedRouteRoute,
++} as any)
+ const AuthenticatedMapRoute = AuthenticatedMapRouteImport.update({
+   id: '/map',
+   path: '/map',
+   getParentRoute: () => AuthenticatedRouteRoute,
+ } as any)
+ const AuthenticatedMasterRoute = AuthenticatedMasterRouteImport.update({
+   id: '/master',
+   path: '/master',
+   getParentRoute: () => AuthenticatedRouteRoute,
+ } as any)
+@@ -200,20 +206,21 @@ export interface FileRoutesByFullPath {
+   '/401': typeof errors401Route
+   '/403': typeof errors403Route
+   '/404': typeof errors404Route
+   '/500': typeof errors500Route
+   '/503': typeof errors503Route
+   '/account': typeof AuthenticatedAccountRoute
+   '/dashboard': typeof AuthenticatedDashboardRoute
+   '/dock': typeof AuthenticatedDockRoute
+   '/history': typeof AuthenticatedHistoryRoute
+   '/home': typeof AuthenticatedHomeRoute
++  '/info-board': typeof AuthenticatedInfoBoardRoute
+   '/map': typeof AuthenticatedMapRoute
+   '/master': typeof AuthenticatedMasterRoute
+   '/queue': typeof AuthenticatedQueueRoute
+   '/scan': typeof AuthenticatedScanRoute
+   '/settings': typeof AuthenticatedSettingsRoute
+   '/users': typeof AuthenticatedUsersRoute
+   '/warehouse-map': typeof AuthenticatedWarehouseMapRoute
+   '/t/$token': typeof TTokenRoute
+   '/bookings/$bookingId': typeof AuthenticatedBookingsBookingIdRoute
+   '/bookings/new': typeof AuthenticatedBookingsNewRoute
+@@ -228,20 +235,21 @@ export interface FileRoutesByTo {
+   '/401': typeof errors401Route
+   '/403': typeof errors403Route
+   '/404': typeof errors404Route
+   '/500': typeof errors500Route
+   '/503': typeof errors503Route
+   '/account': typeof AuthenticatedAccountRoute
+   '/dashboard': typeof AuthenticatedDashboardRoute
+   '/dock': typeof AuthenticatedDockRoute
+   '/history': typeof AuthenticatedHistoryRoute
+   '/home': typeof AuthenticatedHomeRoute
++  '/info-board': typeof AuthenticatedInfoBoardRoute
+   '/map': typeof AuthenticatedMapRoute
+   '/master': typeof AuthenticatedMasterRoute
+   '/queue': typeof AuthenticatedQueueRoute
+   '/scan': typeof AuthenticatedScanRoute
+   '/settings': typeof AuthenticatedSettingsRoute
+   '/users': typeof AuthenticatedUsersRoute
+   '/warehouse-map': typeof AuthenticatedWarehouseMapRoute
+   '/t/$token': typeof TTokenRoute
+   '/': typeof AuthenticatedIndexRoute
+   '/bookings/$bookingId': typeof AuthenticatedBookingsBookingIdRoute
+@@ -260,20 +268,21 @@ export interface FileRoutesById {
+   '/(errors)/401': typeof errors401Route
+   '/(errors)/403': typeof errors403Route
+   '/(errors)/404': typeof errors404Route
+   '/(errors)/500': typeof errors500Route
+   '/(errors)/503': typeof errors503Route
+   '/_authenticated/account': typeof AuthenticatedAccountRoute
+   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+   '/_authenticated/dock': typeof AuthenticatedDockRoute
+   '/_authenticated/history': typeof AuthenticatedHistoryRoute
+   '/_authenticated/home': typeof AuthenticatedHomeRoute
++  '/_authenticated/info-board': typeof AuthenticatedInfoBoardRoute
+   '/_authenticated/map': typeof AuthenticatedMapRoute
+   '/_authenticated/master': typeof AuthenticatedMasterRoute
+   '/_authenticated/queue': typeof AuthenticatedQueueRoute
+   '/_authenticated/scan': typeof AuthenticatedScanRoute
+   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+   '/_authenticated/users': typeof AuthenticatedUsersRoute
+   '/_authenticated/warehouse-map': typeof AuthenticatedWarehouseMapRoute
+   '/t/$token': typeof TTokenRoute
+   '/_authenticated/': typeof AuthenticatedIndexRoute
+   '/_authenticated/bookings/$bookingId': typeof AuthenticatedBookingsBookingIdRoute
+@@ -293,20 +302,21 @@ export interface FileRouteTypes {
+     | '/401'
+     | '/403'
+     | '/404'
+     | '/500'
+     | '/503'
+     | '/account'
+     | '/dashboard'
+     | '/dock'
+     | '/history'
+     | '/home'
++    | '/info-board'
+     | '/map'
+     | '/master'
+     | '/queue'
+     | '/scan'
+     | '/settings'
+     | '/users'
+     | '/warehouse-map'
+     | '/t/$token'
+     | '/bookings/$bookingId'
+     | '/bookings/new'
+@@ -321,20 +331,21 @@ export interface FileRouteTypes {
+     | '/401'
+     | '/403'
+     | '/404'
+     | '/500'
+     | '/503'
+     | '/account'
+     | '/dashboard'
+     | '/dock'
+     | '/history'
+     | '/home'
++    | '/info-board'
+     | '/map'
+     | '/master'
+     | '/queue'
+     | '/scan'
+     | '/settings'
+     | '/users'
+     | '/warehouse-map'
+     | '/t/$token'
+     | '/'
+     | '/bookings/$bookingId'
+@@ -352,20 +363,21 @@ export interface FileRouteTypes {
+     | '/(errors)/401'
+     | '/(errors)/403'
+     | '/(errors)/404'
+     | '/(errors)/500'
+     | '/(errors)/503'
+     | '/_authenticated/account'
+     | '/_authenticated/dashboard'
+     | '/_authenticated/dock'
+     | '/_authenticated/history'
+     | '/_authenticated/home'
++    | '/_authenticated/info-board'
+     | '/_authenticated/map'
+     | '/_authenticated/master'
+     | '/_authenticated/queue'
+     | '/_authenticated/scan'
+     | '/_authenticated/settings'
+     | '/_authenticated/users'
+     | '/_authenticated/warehouse-map'
+     | '/t/$token'
+     | '/_authenticated/'
+     | '/_authenticated/bookings/$bookingId'
+@@ -474,20 +486,27 @@ declare module '@tanstack/react-router' {
+       preLoaderRoute: typeof AuthenticatedHistoryRouteImport
+       parentRoute: typeof AuthenticatedRouteRoute
+     }
+     '/_authenticated/home': {
+       id: '/_authenticated/home'
+       path: '/home'
+       fullPath: '/home'
+       preLoaderRoute: typeof AuthenticatedHomeRouteImport
+       parentRoute: typeof AuthenticatedRouteRoute
+     }
++    '/_authenticated/info-board': {
++      id: '/_authenticated/info-board'
++      path: '/info-board'
++      fullPath: '/info-board'
++      preLoaderRoute: typeof AuthenticatedInfoBoardRouteImport
++      parentRoute: typeof AuthenticatedRouteRoute
++    }
+     '/_authenticated/map': {
+       id: '/_authenticated/map'
+       path: '/map'
+       fullPath: '/map'
+       preLoaderRoute: typeof AuthenticatedMapRouteImport
+       parentRoute: typeof AuthenticatedRouteRoute
+     }
+     '/_authenticated/master': {
+       id: '/_authenticated/master'
+       path: '/master'
+@@ -612,20 +631,21 @@ const AuthenticatedReportsRouteRouteWithChildren =
+     AuthenticatedReportsRouteRouteChildren,
+   )
+ 
+ interface AuthenticatedRouteRouteChildren {
+   AuthenticatedReportsRouteRoute: typeof AuthenticatedReportsRouteRouteWithChildren
+   AuthenticatedAccountRoute: typeof AuthenticatedAccountRoute
+   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+   AuthenticatedDockRoute: typeof AuthenticatedDockRoute
+   AuthenticatedHistoryRoute: typeof AuthenticatedHistoryRoute
+   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
++  AuthenticatedInfoBoardRoute: typeof AuthenticatedInfoBoardRoute
+   AuthenticatedMapRoute: typeof AuthenticatedMapRoute
+   AuthenticatedMasterRoute: typeof AuthenticatedMasterRoute
+   AuthenticatedQueueRoute: typeof AuthenticatedQueueRoute
+   AuthenticatedScanRoute: typeof AuthenticatedScanRoute
+   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
+   AuthenticatedWarehouseMapRoute: typeof AuthenticatedWarehouseMapRoute
+   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+   AuthenticatedBookingsBookingIdRoute: typeof AuthenticatedBookingsBookingIdRoute
+   AuthenticatedBookingsNewRoute: typeof AuthenticatedBookingsNewRoute
+@@ -634,20 +654,21 @@ interface AuthenticatedRouteRouteChildren {
+   AuthenticatedBookingsIndexRoute: typeof AuthenticatedBookingsIndexRoute
+ }
+ 
+ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+   AuthenticatedReportsRouteRoute: AuthenticatedReportsRouteRouteWithChildren,
+   AuthenticatedAccountRoute: AuthenticatedAccountRoute,
+   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+   AuthenticatedDockRoute: AuthenticatedDockRoute,
+   AuthenticatedHistoryRoute: AuthenticatedHistoryRoute,
+   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
++  AuthenticatedInfoBoardRoute: AuthenticatedInfoBoardRoute,
+   AuthenticatedMapRoute: AuthenticatedMapRoute,
+   AuthenticatedMasterRoute: AuthenticatedMasterRoute,
+   AuthenticatedQueueRoute: AuthenticatedQueueRoute,
+   AuthenticatedScanRoute: AuthenticatedScanRoute,
+   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
+   AuthenticatedWarehouseMapRoute: AuthenticatedWarehouseMapRoute,
+   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+   AuthenticatedBookingsBookingIdRoute: AuthenticatedBookingsBookingIdRoute,
+   AuthenticatedBookingsNewRoute: AuthenticatedBookingsNewRoute,
+diff --git a/src/routes/_authenticated/info-board.tsx b/src/routes/_authenticated/info-board.tsx
+new file mode 100644
+index 0000000..cbde945
+--- /dev/null
++++ b/src/routes/_authenticated/info-board.tsx
+@@ -0,0 +1,11 @@
++import { createFileRoute } from '@tanstack/react-router'
++import { RequireAuth } from '@/components/require-auth'
++import { InfoBoardPage } from '@/features/info-board'
++
++export const Route = createFileRoute('/_authenticated/info-board')({
++  component: () => (
++    <RequireAuth roles={['ADMIN']}>
++      <InfoBoardPage />
++    </RequireAuth>
++  ),
++})

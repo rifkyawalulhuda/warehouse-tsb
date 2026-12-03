@@ -1,0 +1,266 @@
+﻿## commits
+952b931 feat(info): guide image upload and prune registration
+
+## stat
+ server/src/jobs/uploads.ts             |  21 ++++---
+ server/src/modules/settings/uploads.ts |  16 +++++
+ server/test/info.test.ts               | 110 ++++++++++++++++++++++++++++++++-
+ 3 files changed, 139 insertions(+), 8 deletions(-)
+
+## diff
+diff --git a/server/src/jobs/uploads.ts b/server/src/jobs/uploads.ts
+index 533925c..0a4170b 100644
+--- a/server/src/jobs/uploads.ts
++++ b/server/src/jobs/uploads.ts
+@@ -15,46 +15,53 @@ import {
+  *
+  * Tenggang 24 jam memberi ruang untuk unggahan yang masih di tengah formulir:
+  * berkas baru belum dirujuk siapa pun sampai pengaturan disimpan.
+  */
+ const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000
+ 
+ /**
+  * Menghapus berkas di folder unggahan yang tidak dirujuk database dan sudah
+  * melewati tenggang.
+  *
+- * Folder yang sama menyimpan empat jenis berkas: gambar panel halaman masuk,
+- * logo aplikasi, denah gudang, dan foto profil pengguna. Tiga yang pertama
+- * hidup di baris pengaturan dan `warehouses.map_image_url`, foto profil di
+- * `users.avatar_url`. Daftar rujukan harus memuat keempatnya: berkas yang lupa
+- * didaftarkan akan dianggap yatim dan dihapus, sementara URL-nya tetap
+- * disajikan ke tiket supir, peta langsung, dan sidebar pemiliknya.
++ * Folder yang sama menyimpan lima jenis berkas: gambar panel halaman masuk,
++ * logo aplikasi, denah gudang, foto profil pengguna, dan gambar langkah
++ * panduan. Dua yang pertama hidup di baris pengaturan, denah di
++ * `warehouses.map_image_url`, foto profil di `users.avatar_url`, dan gambar
++ * panduan di `info_steps.image_url`. Daftar rujukan harus memuat kelimanya:
++ * berkas yang lupa didaftarkan akan dianggap yatim dan dihapus, sementara
++ * URL-nya tetap disajikan ke tiket supir, peta langsung, sidebar pemiliknya,
++ * dan panduan di Beranda customer.
+  */
+ export async function pruneOrphanUploads(now: Date = new Date()): Promise<string[]> {
+-  const [settings, maps, avatars] = await Promise.all([
++  const [settings, maps, avatars, steps] = await Promise.all([
+     getSettings(),
+     prisma.warehouse.findMany({
+       where: { mapImageUrl: { not: null } },
+       select: { mapImageUrl: true },
+     }),
+     prisma.user.findMany({
+       where: { avatarUrl: { not: null } },
+       select: { avatarUrl: true },
+     }),
++    prisma.infoStep.findMany({
++      where: { imageUrl: { not: null } },
++      select: { imageUrl: true },
++    }),
+   ])
+ 
+   const referenced = new Set(
+     [
+       uploadedFileName(settings.loginCoverUrl),
+       uploadedFileName(settings.appLogoUrl),
+       ...maps.map((warehouse) => uploadedFileName(warehouse.mapImageUrl)),
+       ...avatars.map((user) => uploadedFileName(user.avatarUrl)),
++      ...steps.map((step) => uploadedFileName(step.imageUrl)),
+     ].filter((name): name is string => name !== null)
+   )
+ 
+   let entries
+   try {
+     entries = await readdir(uploadsDir(), { withFileTypes: true })
+   } catch (error) {
+     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+     throw error
+   }
+diff --git a/server/src/modules/settings/uploads.ts b/server/src/modules/settings/uploads.ts
+index d851b97..4365a03 100644
+--- a/server/src/modules/settings/uploads.ts
++++ b/server/src/modules/settings/uploads.ts
+@@ -223,10 +223,26 @@ uploadsRouter.put(
+ 
+ /**
+  * `PUT /api/uploads/avatar` ΓÇö foto profil.
+  *
+  * Satu-satunya rute unggahan yang terbuka untuk semua peran yang sudah masuk:
+  * foto profil bukan pengaturan gudang, dan setiap orang berhak memasang
+  * fotonya sendiri. Klien memperkecil gambar ke 512 px sebelum mengirim, jadi
+  * batas 2 MB yang sama dengan logo sudah lebih dari cukup.
+  */
+ uploadsRouter.put('/avatar', requireAuth, rawImage, handleUpload('avatar'))
++
++/**
++ * `PUT /api/uploads/info` ΓÇö gambar langkah panduan di Papan Informasi.
++ *
++ * Hanya admin, karena panduan ditulis admin. Batas 2 MB yang sama dipakai
++ * karena klien memperkecil gambar sebelum mengirim; awalan `info-` pada nama
++ * berkas juga yang memisahkannya dari gambar logo dan foto profil di folder
++ * yang sama, dan disyaratkan oleh validasi simpan langkah.
++ */
++uploadsRouter.put(
++  '/info',
++  requireAuth,
++  requireExactRole('ADMIN'),
++  rawImage,
++  handleUpload('info')
++)
+diff --git a/server/test/info.test.ts b/server/test/info.test.ts
+index 6834fc8..28862f7 100644
+--- a/server/test/info.test.ts
++++ b/server/test/info.test.ts
+@@ -1,14 +1,19 @@
+-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
++import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
++import { existsSync } from 'node:fs'
++import { unlink, utimes, writeFile } from 'node:fs/promises'
++import { join } from 'node:path'
+ import request from 'supertest'
+ import { PrismaClient } from '@prisma/client'
+ import { createApp } from '../src/app'
++import { UPLOAD_PATH, uploadsDir } from '../src/modules/settings/uploads'
++import { pruneOrphanUploads } from '../src/jobs/uploads'
+ import { loginCookie, resetDatabase, seedBase } from './helpers'
+ 
+ /**
+  * Papan Informasi: bentuk data yang dilihat customer di Beranda.
+  *
+  * Berkas ini mulai dari skema: kolom, bawaan produksi, dan kaskade. Perilaku
+  * tampil (penyaringan, urutan, tanda baca) diuji di tes modul server yang
+  * menumpang tabel yang sama.
+  */
+ const prisma = new PrismaClient()
+@@ -30,20 +35,42 @@ beforeEach(async () => {
+   warehouseAId = seeded.warehouses[0]!.id
+   warehouseBId = seeded.warehouses[1]!.id
+   adminId = seeded.admin.id
+   customerAId = seeded.customerA.id
+ 
+   adminCookie = await loginCookie(app, 'admin@test.local')
+   customerACookie = await loginCookie(app, 'customer1@test.local')
+   customerBCookie = await loginCookie(app, 'customer2@test.local')
+ })
+ 
++/**
++ * Berkas unggahan yang dibuat tes ini di folder disk, dihapus sesudah tiap tes
++ * supaya suite meninggalkan folder unggahan seperti sedia kala. Rute unggahan
++ * dan job pembersih bekerja pada disk yang sama, bukan di database.
++ */
++const createdFiles: string[] = []
++
++async function writeOldUpload(name: string): Promise<string> {
++  const path = join(uploadsDir(), name)
++  await writeFile(path, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
++  const when = new Date(Date.now() - 72 * 60 * 60 * 1000)
++  await utimes(path, when, when)
++  createdFiles.push(path)
++  return path
++}
++
++afterEach(async () => {
++  for (const path of createdFiles.splice(0)) {
++    await unlink(path).catch(() => undefined)
++  }
++})
++
+ afterAll(async () => {
+   await prisma.$disconnect()
+ })
+ 
+ it('creates an announcement with production defaults', async () => {
+   const item = await prisma.infoItem.create({
+     data: { kind: 'ANNOUNCEMENT', title: 'Dock 3 perbaikan', body: 'Gunakan dock 2.' },
+   })
+   expect(item.isActive).toBe(true)
+   expect(item.isPinned).toBe(false)
+@@ -460,10 +487,91 @@ describe('admin /api/info/items', () => {
+       .set('Cookie', adminCookie)
+       .expect(204)
+     expect(await prisma.infoItem.count()).toBe(0)
+ 
+     await request(app)
+       .delete(`/api/info/items/${item.id}`)
+       .set('Cookie', adminCookie)
+       .expect(404)
+   })
+ })
++
++/*
++ * Gambar langkah panduan diunggah lewat rute sendiri, lalu dirujuk dari
++ * `info_steps.image_url`. Rute dan job pembersih harus sepakat: folder yang
++ * sama tidak boleh menganggap gambar panduan sebagai berkas yatim.
++ */
++
++const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x00])
++
++/** URL unggahan yang dikembalikan rute, disimpan supaya berkasnya dibersihkan. */
++function rememberUrl(url: string): string {
++  const name = url.slice(`${UPLOAD_PATH}/`.length)
++  createdFiles.push(join(uploadsDir(), name))
++  return url
++}
++
++describe('PUT /api/uploads/info', () => {
++  it('stores a PNG for an admin and returns a URL the validator accepts', async () => {
++    const response = await request(app)
++      .put('/api/uploads/info')
++      .set('Cookie', adminCookie)
++      .set('Content-Type', 'application/octet-stream')
++      .send(PNG)
++
++    expect(response.status).toBe(200)
++    const url = response.body.data.url as string
++    expect(url).toMatch(/^\/api\/uploads\/info-[A-Za-z0-9-]+\.png$/)
++    expect(existsSync(join(uploadsDir(), url.slice(`${UPLOAD_PATH}/`.length)))).toBe(true)
++
++    // URL hasil rute ini lolos validasi simpan: buktinya bisa dirujuk dari langkah.
++    const saved = await request(app)
++      .post('/api/info/items')
++      .set('Cookie', adminCookie)
++      .send({
++        kind: 'GUIDE',
++        title: 'Cara mengisi tiket',
++        steps: [{ title: 'Buka aplikasi', imageUrl: rememberUrl(url) }],
++      })
++    expect(saved.status).toBe(201)
++  })
++
++  it('refuses a customer and a file that is not PNG or JPEG', async () => {
++    const asCustomer = await request(app)
++      .put('/api/uploads/info')
++      .set('Cookie', customerACookie)
++      .set('Content-Type', 'application/octet-stream')
++      .send(PNG)
++
++    const text = await request(app)
++      .put('/api/uploads/info')
++      .set('Cookie', adminCookie)
++      .set('Content-Type', 'application/octet-stream')
++      .send(Buffer.from('bukan gambar'))
++
++    expect(asCustomer.status).toBe(403)
++    expect(text.status).toBe(400)
++    expect(text.body.error.code).toBe('UPLOAD_TYPE')
++  })
++})
++
++describe('pembersihan berkas gambar panduan', () => {
++  it('keeps an info step image and removes an unreferenced one', async () => {
++    const used = await writeOldUpload('info-dipakai.png')
++    const orphan = await writeOldUpload('info-yatim.png')
++
++    await createInfo({
++      kind: 'GUIDE',
++      title: 'Cara mengisi tiket',
++      steps: [{ title: 'Buka aplikasi', imageUrl: `${UPLOAD_PATH}/info-dipakai.png` }],
++    })
++
++    const removed = await pruneOrphanUploads()
++
++    // Tanpa `info_steps.image_url` di daftar rujukan, job harian akan
++    // menghapus gambar panduan dalam 24 jam sementara URL-nya tetap disajikan.
++    expect(removed).not.toContain('info-dipakai.png')
++    expect(existsSync(used)).toBe(true)
++    expect(removed).toContain('info-yatim.png')
++    expect(existsSync(orphan)).toBe(false)
++  })
++})
