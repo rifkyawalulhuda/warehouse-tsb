@@ -168,6 +168,7 @@ model User {
   refreshSessions   RefreshSession[]
   infoItems         InfoItem[]     @relation("InfoItemAuthor")
   infoReads         InfoRead[]
+  dashboardLayouts  UserDashboardLayout[]
 
   @@index([customerId])
   @@map("users")
@@ -626,4 +627,27 @@ model InfoRead {
   @@id([itemId, userId])
   @@index([userId])
   @@map("info_reads")
+}
+
+enum DashboardSurface {
+  CUSTOMER_HOME
+  STAFF_DASHBOARD
+}
+
+/// Susunan kartu dashboard milik satu akun. Tanpa baris = susunan bawaan.
+/// `card_order` memuat SEMUA kartu (termasuk yang disembunyikan) supaya kartu
+/// yang dimunculkan lagi kembali ke tempat semula; `hidden` adalah himpunan
+/// bagian dari `card_order`.
+model UserDashboardLayout {
+  userId    String           @map("user_id") @db.Uuid
+  surface   DashboardSurface
+  cardOrder String[]         @map("card_order")
+  hidden    String[]         @default([])
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, surface])
+  @@map("user_dashboard_layouts")
 }

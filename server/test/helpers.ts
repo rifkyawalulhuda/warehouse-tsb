@@ -18,6 +18,7 @@ export async function passwordHash(): Promise<string> {
 export async function resetDatabase(prisma: PrismaClient) {
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      user_dashboard_layouts,
       info_reads,
       info_steps,
       info_items,
