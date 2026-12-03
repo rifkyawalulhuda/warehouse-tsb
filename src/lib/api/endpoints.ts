@@ -25,6 +25,9 @@ import type {
   DockInput,
   DockWithBooking,
   GateHistoryResponse,
+  InfoBoard,
+  InfoItem,
+  InfoItemInput,
   ManagedUser,
   PublicTicket,
   QueueResponse,
@@ -172,6 +175,11 @@ export async function uploadAppLogo(file: Blob) {
 /** Foto profil. Satu-satunya unggahan yang boleh dilakukan semua peran. */
 export async function uploadAvatar(file: Blob) {
   return uploadImage('/uploads/avatar', file)
+}
+
+/** Gambar langkah panduan. Hanya Admin; awalan `info-` pada nama berkas. */
+export async function uploadInfoImage(file: Blob) {
+  return uploadImage('/uploads/info', file)
 }
 
 async function uploadImage(path: string, file: Blob) {
@@ -560,6 +568,51 @@ export function myReportExportUrl(from: string, to: string, lang?: string) {
  */
 export function fetchMySummary() {
   return getData<CustomerSummaryResponse>('/reports/my/summary')
+}
+
+/* --------------------------- papan informasi -------------------------- */
+
+/**
+ * Papan informasi customer: jam operasional dan item yang terlihat akun ini.
+ * Server sudah menyaring (aktif, terbit, belum kedaluwarsa, gudang) dan
+ * mengurutkan, jadi klien tidak menyortir ulang.
+ */
+export function fetchInfoBoard() {
+  return getData<InfoBoard>('/info')
+}
+
+/**
+ * Menandai satu item sudah dibaca akun ini. Server menjawab 204 tanpa badan,
+ * jadi tidak ada `data.data` untuk dibaca — `postData` akan gagal di sini.
+ * Rute ini khusus customer.
+ */
+export async function markInfoRead(id: string): Promise<void> {
+  await api.post(`/info/${id}/read`)
+}
+
+/** Daftar seluruh item untuk layar Admin (tanpa filter atau penanda baca). */
+export function fetchInfoItems() {
+  return getData<InfoItem[]>('/info/items')
+}
+
+export function createInfoItem(payload: InfoItemInput) {
+  return postData<InfoItem>('/info/items', payload)
+}
+
+/**
+ * `PATCH` boleh mengirim sebagian kolom: server menggabungkannya dengan baris
+ * lama sebelum validasi. `steps` yang dikirim mengganti seluruh langkah.
+ */
+export function updateInfoItem(id: string, payload: Partial<InfoItemInput>) {
+  return patchData<InfoItem>(`/info/items/${id}`, payload)
+}
+
+/**
+ * Menghapus item. Server menjawab 204 tanpa badan, jadi hasilnya `undefined`;
+ * pemanggil tidak boleh memakai nilai kembalian.
+ */
+export async function deleteInfoItem(id: string): Promise<void> {
+  await api.delete(`/info/items/${id}`)
 }
 
 /* -------------------------------- users ------------------------------ */

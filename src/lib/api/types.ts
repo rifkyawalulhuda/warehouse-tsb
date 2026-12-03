@@ -739,3 +739,74 @@ export type GateHistoryResponse = {
   from: string
   to: string
 }
+
+/* --------------------------- papan informasi --------------------------- */
+
+export type InfoKind = 'ANNOUNCEMENT' | 'HOURS' | 'GUIDE'
+
+export type InfoStep = {
+  id: string
+  sortOrder: number
+  title: string | null
+  body: string | null
+  imageUrl: string | null
+  videoUrl: string | null
+}
+
+/**
+ * Satu item papan informasi.
+ *
+ * Dua bentuk server diwakili satu tipe: daftar Admin (`GET /info/items`)
+ * membawa semua kolom seperti `InfoItem`; papan customer (`GET /info`) hanya
+ * membawa sebagian kolom di atas, ditambah `read`. Kolom Admin tanpa padanan
+ * di papan customer ditandai opsional supaya keduanya bisa memakai tipe ini —
+ * daftar Admin selalu mengisinya.
+ */
+export type InfoItem = {
+  id: string
+  kind: InfoKind
+  title: string
+  body: string
+  /** Hanya di daftar Admin. */
+  warehouseId?: number | null
+  warehouseName: string | null
+  /** Hanya di daftar Admin. */
+  sortOrder?: number
+  isPinned: boolean
+  /** Hanya di daftar Admin. */
+  isActive?: boolean
+  publishedAt: string
+  expiresAt: string | null
+  /** Hanya di daftar Admin. */
+  createdAt?: string
+  /** Hanya di daftar Admin. */
+  updatedAt?: string
+  steps: InfoStep[]
+  /** Sudah dibaca akun ini; hanya ada di papan customer. */
+  read?: boolean
+}
+
+export type InfoBoard = {
+  operatingHours: { open: string; close: string }
+  items: InfoItem[]
+}
+
+/** Kiriman formulir Admin. Langkah diganti utuh di server, bukan per baris. */
+export type InfoItemInput = {
+  kind: InfoKind
+  title: string
+  body?: string | null
+  warehouseId?: number | null
+  sortOrder?: number
+  isPinned?: boolean
+  isActive?: boolean
+  /** ISO 8601 dengan offset; null/kosong berarti terbit sekarang. */
+  publishedAt?: string | null
+  expiresAt?: string | null
+  steps?: {
+    title?: string | null
+    body?: string | null
+    imageUrl?: string | null
+    videoUrl?: string | null
+  }[]
+}
