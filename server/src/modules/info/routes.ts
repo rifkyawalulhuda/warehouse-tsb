@@ -52,9 +52,10 @@ infoRouter.get('/', customerOnly, async (req, res, next) => {
  * gudang lain belum pernah ada di layar customer, jadi jawabannya sama dengan
  * id yang memang tidak ada — id item tersembunyi pun tidak bisa ditebak.
  *
- * Rute `/items` didaftarkan lebih dulu, sesuai susunan brief. `/:id/read`
- * tidak akan tertangkap `GET /items` (method berbeda), tetapi urutan ini
- * menjaga maksud "daftar sebelum detail" untuk rute admin berikutnya.
+ * Rute `/:id/read` tidak akan tertangkap `GET /items` (method dan bentuk
+ * jalurnya berbeda), jadi urutan pendaftaran di sini tidak menimbulkan
+ * tabrakan. Rute admin tetap dikelompokkan sesudah rute customer supaya
+ * pembacaan berkas ini mengikuti pembagian peran, bukan urutan acak.
  */
 infoRouter.post('/:id/read', customerOnly, async (req, res, next) => {
   try {

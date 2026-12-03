@@ -67,8 +67,8 @@ export type InfoItemValues = {
   sortOrder: number
   isPinned: boolean
   isActive: boolean
-  /** Kosong = sekarang; bawaan kolom `published_at` di database yang mengisi. */
-  publishedAt?: Date
+  /** Selalu terisi: `validateInfo` mengisi "sekarang" bila formulir kosong. */
+  publishedAt: Date
   expiresAt: Date | null
   createdById: string
   steps: { title: string | null; body: string | null; imageUrl: string | null; videoUrl: string | null }[]
@@ -168,7 +168,9 @@ export function validateInfo(
   }
 
   // Waktu terbit kosong diisi `now` yang sama dengan pembanding `expiresAt`,
-  // supaya keduanya dinilai dalam satu patokan waktu.
+  // supaya keduanya dinilai dalam satu patokan waktu. `now` ini juga yang
+  // benar-benar disimpan (bukan dibiarkan kosong untuk diisi kolom database),
+  // jadi nilai yang dibandingkan dan nilai yang tersimpan tidak pernah berbeda.
   return {
     kind: body.kind,
     title: body.title,
