@@ -15,6 +15,7 @@ import { ErrorBlock, LoadingBlock } from '@/components/query-state'
 import { pickNextBooking } from '@/features/bookings/booking-view'
 import { NextBookingCard } from '@/features/bookings/components/next-booking-card'
 import { AttentionBand } from './components/attention-band'
+import { InfoCard } from './components/info-card'
 import { Metrics, TrendChart } from './components/metrics'
 import { OnSiteCard } from './components/on-site-card'
 import { actionItems, onSiteItems } from './model'
@@ -125,6 +126,11 @@ export function CustomerDashboardPage() {
           ) : (
             <NextBookingEmpty hasWaiting={actions.length > 0} />
           )}
+
+          {/* Papan informasi selalu tampil, termasuk saat ringkasan gagal:
+              ia punya query sendiri dan kegagalannya tidak boleh ikut
+              menggantikan booking berikutnya. */}
+          <InfoCard />
 
           <div className='grid items-start gap-4 xl:grid-cols-2'>
             <OnSiteCard items={onSite} />

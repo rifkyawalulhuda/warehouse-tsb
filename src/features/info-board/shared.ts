@@ -33,6 +33,17 @@ export const infoStatusLabelKey = {
   active: 'infoBoard.status.active',
 } as const satisfies Record<InfoStatus, MessageKey>
 
+/**
+ * Penanda "BARU" hanya untuk pengumuman yang server nyatakan belum dibaca.
+ * Papan Admin tidak mengirim `read`, dan `read` yang hilang bukan alasan
+ * menandai item baru — itu hanya akan memunculkan titik untuk semua orang.
+ */
+export function isInfoUnread(
+  item: Pick<InfoItem, 'kind' | 'read'>
+): boolean {
+  return item.kind === 'ANNOUNCEMENT' && item.read === false
+}
+
 export function infoStatus(
   item: Pick<InfoItem, 'isActive' | 'publishedAt' | 'expiresAt'>,
   now: number = Date.now()

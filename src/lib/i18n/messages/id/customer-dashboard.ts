@@ -69,6 +69,22 @@ export const customerDashboard = {
     'Semua booking berikutnya masih menunggu tindakan Anda.',
   'customerDashboard.next.create': 'Buat booking',
 
+  /* Papan informasi */
+  'customerDashboard.info.title': 'Papan informasi',
+  'customerDashboard.info.hours': 'Jam operasional {open}–{close}',
+  'customerDashboard.info.empty': 'Belum ada informasi lain.',
+  'customerDashboard.info.error': 'Informasi dari gudang gagal dimuat.',
+  'customerDashboard.info.viewAll': 'Lihat semua',
+  'customerDashboard.info.new': 'Baru',
+  'customerDashboard.info.open': 'Baca',
+  'customerDashboard.info.validUntil': 'Berlaku sampai {date}',
+  'customerDashboard.info.published': 'Terbit {date}',
+  'customerDashboard.info.stepsTitle': 'Langkah',
+  'customerDashboard.info.watchVideo': 'Tonton video',
+  'customerDashboard.info.sheetDescription':
+    'Pengumuman, jam kantor, dan panduan dari gudang.',
+  'customerDashboard.info.stepNumber': 'Langkah {number}',
+
   'customerDashboard.loading': 'Memuat ringkasan…',
   'customerDashboard.error': 'Ringkasan gagal dimuat.',
 } as const

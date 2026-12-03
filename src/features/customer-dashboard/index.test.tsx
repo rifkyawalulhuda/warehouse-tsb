@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { fetchMyBookings, fetchMySummary } from '@/lib/api/endpoints'
+import { fetchInfoBoard, fetchMyBookings, fetchMySummary } from '@/lib/api/endpoints'
 import type { Booking, CustomerSummaryResponse } from '@/lib/api/types'
 import { CustomerDashboardPage } from './index'
 
@@ -12,6 +12,7 @@ vi.mock('@/lib/api/endpoints', async (importOriginal) => {
     ...actual,
     fetchMySummary: vi.fn(),
     fetchMyBookings: vi.fn(),
+    fetchInfoBoard: vi.fn(),
   }
 })
 
@@ -119,6 +120,10 @@ function renderPage() {
 beforeEach(() => {
   summaryMock.mockResolvedValue(makeSummary())
   bookingsMock.mockResolvedValue([])
+  vi.mocked(fetchInfoBoard).mockResolvedValue({
+    operatingHours: { open: '08:00', close: '17:00' },
+    items: [],
+  })
 })
 
 describe('dashboard customer', () => {
