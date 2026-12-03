@@ -79,6 +79,15 @@ export function InfoItemDialog({
   // Jumlah unggahan gambar langkah yang belum selesai. Save ditahan selama
   // angka ini > 0 supaya langkah tidak terkirim tanpa gambarnya.
   const [pendingUploads, setPendingUploads] = useState(0)
+  // Peringatan merah baru muncul setelah admin mengisi sesuatu. Membuka
+  // dialog atau memilih jenis belum dihitung: menuduh isian yang belum
+  // sempat diketik membuat syarat terbaca seperti tuntutan.
+  const [touched, setTouched] = useState(false)
+
+  /** Perubahan isian apa pun; `touched` diurus pemanggil sesuai jenisnya. */
+  const updateForm = (patch: Partial<InfoForm>) => {
+    setForm((previous) => ({ ...previous, ...patch }))
+  }
 
   const warehouses = useQuery({
     queryKey: ['master', 'warehouses'],
@@ -202,9 +211,10 @@ export function InfoItemDialog({
                 value={form.title}
                 maxLength={INFO_LIMITS.title}
                 placeholder={t('infoBoard.placeholder.title')}
-                onChange={(event) =>
-                  setForm({ ...form, title: event.target.value })
-                }
+                onChange={(event) => {
+                  setTouched(true)
+                  updateForm({ title: event.target.value })
+                }}
               />
               {fieldError('title') && (
                 <p className='text-xs text-destructive'>
@@ -221,9 +231,10 @@ export function InfoItemDialog({
                 maxLength={INFO_LIMITS.body}
                 rows={4}
                 placeholder={t('infoBoard.placeholder.body')}
-                onChange={(event) =>
-                  setForm({ ...form, body: event.target.value })
-                }
+                onChange={(event) => {
+                  setTouched(true)
+                  updateForm({ body: event.target.value })
+                }}
               />
               {fieldError('body') && (
                 <p className='text-xs text-destructive'>{fieldError('body')}</p>
@@ -235,8 +246,7 @@ export function InfoItemDialog({
               <Select
                 value={form.warehouseId || 'ALL'}
                 onValueChange={(value) =>
-                  setForm({
-                    ...form,
+                  updateForm({
                     warehouseId: value === 'ALL' ? '' : value,
                   })
                 }
@@ -270,7 +280,7 @@ export function InfoItemDialog({
                   type='datetime-local'
                   value={form.publishedAt}
                   onChange={(event) =>
-                    setForm({ ...form, publishedAt: event.target.value })
+                    updateForm({ publishedAt: event.target.value })
                   }
                 />
                 <p className='text-xs text-muted-foreground'>
@@ -286,7 +296,7 @@ export function InfoItemDialog({
                   type='datetime-local'
                   value={form.expiresAt}
                   onChange={(event) =>
-                    setForm({ ...form, expiresAt: event.target.value })
+                    updateForm({ expiresAt: event.target.value })
                   }
                 />
                 <p className='text-xs text-muted-foreground'>
@@ -313,7 +323,7 @@ export function InfoItemDialog({
                 <Switch
                   checked={form.isPinned}
                   onCheckedChange={(checked) =>
-                    setForm({ ...form, isPinned: checked })
+                    updateForm({ isPinned: checked })
                   }
                 />
               </div>
@@ -329,7 +339,7 @@ export function InfoItemDialog({
                 <Switch
                   checked={form.isActive}
                   onCheckedChange={(checked) =>
-                    setForm({ ...form, isActive: checked })
+                    updateForm({ isActive: checked })
                   }
                 />
               </div>
@@ -340,9 +350,10 @@ export function InfoItemDialog({
                 <StepsEditor
                   steps={form.steps}
                   disabled={save.isPending}
-                  onChange={(next) =>
-                    setForm((previous) => ({ ...previous, steps: next }))
-                  }
+                  onChange={(next) => {
+                    setTouched(true)
+                    updateForm({ steps: next })
+                  }}
                   onUploadingChange={setPendingUploads}
                 />
                 {fieldError('steps') && (
@@ -353,7 +364,7 @@ export function InfoItemDialog({
               </div>
             )}
 
-            {error && (
+            {error && touched && (
               <p role='alert' className='text-sm text-destructive'>
                 {error}
               </p>
@@ -407,7 +418,7 @@ export function InfoItemDialog({
         confirmText={t('infoBoard.kindChangeConfirm')}
         handleConfirm={() => {
           if (pendingKind) {
-            setForm({ ...form, kind: pendingKind, steps: [] })
+            updateForm({ kind: pendingKind, steps: [] })
             setPendingUploads(0)
           }
           setPendingKind(null)

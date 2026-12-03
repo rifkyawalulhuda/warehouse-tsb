@@ -99,13 +99,15 @@ export const infoBoard: Record<
   'infoBoard.steps.imageHint': 'PNG or JPG, scaled down before upload.',
   'infoBoard.steps.unreadable': 'The image file could not be read.',
 
-  'infoBoard.validation.title': 'Title is required (max 120 characters).',
-  'infoBoard.validation.body':
-    'Content is required for this type (max 4000 characters).',
+  'infoBoard.validation.titleRequired': 'Title is required.',
+  'infoBoard.validation.titleTooLong': 'Title can be at most {max} characters.',
+  'infoBoard.validation.bodyRequired': 'Content is required for this type.',
+  'infoBoard.validation.bodyTooLong':
+    'Content can be at most {max} characters.',
   'infoBoard.validation.guideContent':
     'A guide needs content or at least one step.',
   'infoBoard.validation.expires': 'Expiry must be after the publish time.',
   'infoBoard.validation.video':
     'The video link in step {number} must start with https://.',
-  'infoBoard.fixBeforeSave': 'Complete the flagged fields before saving.',
+  'infoBoard.fixBeforeSave': 'Complete the required fields before saving.',
 } as const

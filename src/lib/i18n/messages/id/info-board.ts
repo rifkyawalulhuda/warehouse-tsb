@@ -94,13 +94,14 @@ export const infoBoard = {
     'PNG atau JPG, diperkecil otomatis sebelum diunggah.',
   'infoBoard.steps.unreadable': 'Berkas gambar tidak bisa dibaca.',
 
-  'infoBoard.validation.title': 'Judul wajib diisi (maks. 120 karakter).',
-  'infoBoard.validation.body':
-    'Isi wajib diisi untuk jenis ini (maks. 4000 karakter).',
+  'infoBoard.validation.titleRequired': 'Judul wajib diisi.',
+  'infoBoard.validation.titleTooLong': 'Judul maksimal {max} karakter.',
+  'infoBoard.validation.bodyRequired': 'Isi wajib diisi untuk jenis ini.',
+  'infoBoard.validation.bodyTooLong': 'Isi maksimal {max} karakter.',
   'infoBoard.validation.guideContent':
     'Panduan butuh isi atau minimal satu langkah.',
   'infoBoard.validation.expires': 'Kedaluwarsa harus setelah waktu terbit.',
   'infoBoard.validation.video':
     'Tautan video langkah {number} harus diawali https://.',
-  'infoBoard.fixBeforeSave': 'Lengkapi isian yang ditandai sebelum menyimpan.',
+  'infoBoard.fixBeforeSave': 'Lengkapi isian wajib sebelum menyimpan.',
 } as const

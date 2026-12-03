@@ -16,14 +16,24 @@ export function validateInfoForm(form: InfoForm): InfoValidationProblem | null {
   const title = form.title.trim()
   const body = form.body.trim()
 
-  if (!title || title.length > INFO_LIMITS.title) {
-    return { messageKey: 'infoBoard.validation.title' }
+  if (!title) return { messageKey: 'infoBoard.validation.titleRequired' }
+  // Batas ini dijaga `maxLength` pada isian; pesan terpisah dipakai supaya
+  // "wajib diisi" dan "terlalu panjang" tidak pernah terbaca sebagai satu
+  // syarat yang sama.
+  if (title.length > INFO_LIMITS.title) {
+    return {
+      messageKey: 'infoBoard.validation.titleTooLong',
+      vars: { max: INFO_LIMITS.title },
+    }
   }
   if (form.body.length > INFO_LIMITS.body) {
-    return { messageKey: 'infoBoard.validation.body' }
+    return {
+      messageKey: 'infoBoard.validation.bodyTooLong',
+      vars: { max: INFO_LIMITS.body },
+    }
   }
   if (form.kind !== 'GUIDE' && !body) {
-    return { messageKey: 'infoBoard.validation.body' }
+    return { messageKey: 'infoBoard.validation.bodyRequired' }
   }
 
   const published = localInputToIso(form.publishedAt)

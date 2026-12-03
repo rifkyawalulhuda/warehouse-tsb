@@ -208,6 +208,38 @@ describe('papan informasi admin', () => {
       .toBeVisible()
   })
 
+  it('does not flag a brand-new guide before the admin has typed', async () => {
+    const screen = await renderPage()
+
+    await screen
+      .getByRole('button', { name: /Tambah informasi/i })
+      .first()
+      .click()
+    await screen.getByRole('combobox').first().click()
+    await userEvent.click(screen.getByRole('option', { name: 'Panduan' }))
+
+    // Dialog baru dibuka: belum ada isian yang salah, jadi tidak boleh ada
+    // peringatan merah yang menuduh admin belum mengisi apa pun.
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('asks for a title in plain words instead of a 120-character maximum', async () => {
+    const screen = await renderPage()
+
+    await screen
+      .getByRole('button', { name: /Tambah informasi/i })
+      .first()
+      .click()
+
+    const title = screen.getByLabelText('Judul')
+    await userEvent.fill(title, 'A')
+    await userEvent.clear(title)
+
+    const alert = screen.getByRole('alert')
+    await expect.element(alert).toHaveTextContent('Judul wajib diisi.')
+    await expect.element(alert).not.toHaveTextContent('120')
+  })
+
   it('asks for confirmation before saving when a guide with steps changes kind', async () => {
     itemsMock.mockResolvedValue([
       makeItem({
