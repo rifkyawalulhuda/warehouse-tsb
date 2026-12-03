@@ -197,6 +197,7 @@ export const common: Record<keyof typeof idCommon, string> = {
   'nav.dashboard': 'Dashboard',
   'nav.management': 'Management',
   'nav.masterData': 'Master Data',
+  'nav.infoBoard': 'Information Board',
   'nav.settings': 'Settings',
 
   'theme.label': 'Appearance',

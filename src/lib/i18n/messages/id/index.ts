@@ -7,6 +7,7 @@ import { customerDashboard } from './customer-dashboard'
 import { dashboard } from './dashboard'
 import { dock } from './dock'
 import { history } from './history'
+import { infoBoard } from './info-board'
 import { master } from './master'
 import { map } from './map'
 import { ops } from './ops'
@@ -28,6 +29,7 @@ export const id = {
   ...customerDashboard,
   ...dashboard,
   ...history,
+  ...infoBoard,
   ...queue,
   ...dock,
   ...master,

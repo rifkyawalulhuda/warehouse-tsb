@@ -22,6 +22,7 @@ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedDockRouteImport } from './routes/_authenticated/dock'
 import { Route as AuthenticatedHistoryRouteImport } from './routes/_authenticated/history'
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
+import { Route as AuthenticatedInfoBoardRouteImport } from './routes/_authenticated/info-board'
 import { Route as AuthenticatedMapRouteImport } from './routes/_authenticated/map'
 import { Route as AuthenticatedMasterRouteImport } from './routes/_authenticated/master'
 import { Route as AuthenticatedQueueRouteImport } from './routes/_authenticated/queue'
@@ -101,6 +102,11 @@ const AuthenticatedHistoryRoute = AuthenticatedHistoryRouteImport.update({
 const AuthenticatedHomeRoute = AuthenticatedHomeRouteImport.update({
   id: '/home',
   path: '/home',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedInfoBoardRoute = AuthenticatedInfoBoardRouteImport.update({
+  id: '/info-board',
+  path: '/info-board',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedMapRoute = AuthenticatedMapRouteImport.update({
@@ -207,6 +213,7 @@ export interface FileRoutesByFullPath {
   '/dock': typeof AuthenticatedDockRoute
   '/history': typeof AuthenticatedHistoryRoute
   '/home': typeof AuthenticatedHomeRoute
+  '/info-board': typeof AuthenticatedInfoBoardRoute
   '/map': typeof AuthenticatedMapRoute
   '/master': typeof AuthenticatedMasterRoute
   '/queue': typeof AuthenticatedQueueRoute
@@ -235,6 +242,7 @@ export interface FileRoutesByTo {
   '/dock': typeof AuthenticatedDockRoute
   '/history': typeof AuthenticatedHistoryRoute
   '/home': typeof AuthenticatedHomeRoute
+  '/info-board': typeof AuthenticatedInfoBoardRoute
   '/map': typeof AuthenticatedMapRoute
   '/master': typeof AuthenticatedMasterRoute
   '/queue': typeof AuthenticatedQueueRoute
@@ -267,6 +275,7 @@ export interface FileRoutesById {
   '/_authenticated/dock': typeof AuthenticatedDockRoute
   '/_authenticated/history': typeof AuthenticatedHistoryRoute
   '/_authenticated/home': typeof AuthenticatedHomeRoute
+  '/_authenticated/info-board': typeof AuthenticatedInfoBoardRoute
   '/_authenticated/map': typeof AuthenticatedMapRoute
   '/_authenticated/master': typeof AuthenticatedMasterRoute
   '/_authenticated/queue': typeof AuthenticatedQueueRoute
@@ -300,6 +309,7 @@ export interface FileRouteTypes {
     | '/dock'
     | '/history'
     | '/home'
+    | '/info-board'
     | '/map'
     | '/master'
     | '/queue'
@@ -328,6 +338,7 @@ export interface FileRouteTypes {
     | '/dock'
     | '/history'
     | '/home'
+    | '/info-board'
     | '/map'
     | '/master'
     | '/queue'
@@ -359,6 +370,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dock'
     | '/_authenticated/history'
     | '/_authenticated/home'
+    | '/_authenticated/info-board'
     | '/_authenticated/map'
     | '/_authenticated/master'
     | '/_authenticated/queue'
@@ -479,6 +491,13 @@ declare module '@tanstack/react-router' {
       path: '/home'
       fullPath: '/home'
       preLoaderRoute: typeof AuthenticatedHomeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/info-board': {
+      id: '/_authenticated/info-board'
+      path: '/info-board'
+      fullPath: '/info-board'
+      preLoaderRoute: typeof AuthenticatedInfoBoardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/map': {
@@ -619,6 +638,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDockRoute: typeof AuthenticatedDockRoute
   AuthenticatedHistoryRoute: typeof AuthenticatedHistoryRoute
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
+  AuthenticatedInfoBoardRoute: typeof AuthenticatedInfoBoardRoute
   AuthenticatedMapRoute: typeof AuthenticatedMapRoute
   AuthenticatedMasterRoute: typeof AuthenticatedMasterRoute
   AuthenticatedQueueRoute: typeof AuthenticatedQueueRoute
@@ -641,6 +661,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDockRoute: AuthenticatedDockRoute,
   AuthenticatedHistoryRoute: AuthenticatedHistoryRoute,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
+  AuthenticatedInfoBoardRoute: AuthenticatedInfoBoardRoute,
   AuthenticatedMapRoute: AuthenticatedMapRoute,
   AuthenticatedMasterRoute: AuthenticatedMasterRoute,
   AuthenticatedQueueRoute: AuthenticatedQueueRoute,

@@ -195,6 +195,7 @@ export const common = {
   'nav.dashboard': 'Dashboard',
   'nav.management': 'Manajemen',
   'nav.masterData': 'Master Data',
+  'nav.infoBoard': 'Papan Informasi',
   'nav.settings': 'Pengaturan',
 
   'theme.label': 'Tampilan',

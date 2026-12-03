@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Map as MapIcon,
+  Megaphone,
   QrCode,
   ScanLine,
   Settings,
@@ -92,6 +93,7 @@ const adminNav: NavGroupDefinition[] = [
       // Akun staf dan akun customer sama-sama dikelola dari Master Data.
       // Rute /users masih hidup untuk tautan lama, tetapi bukan menu.
       { titleKey: 'nav.masterData', url: '/master', icon: Warehouse },
+      { titleKey: 'nav.infoBoard', url: '/info-board', icon: Megaphone },
       { titleKey: 'nav.settings', url: '/settings', icon: Settings },
     ],
   },
