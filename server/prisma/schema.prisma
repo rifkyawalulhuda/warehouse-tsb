@@ -86,6 +86,16 @@ enum TicketDesign {
   BRAND
 }
 
+/// Jenis satu informasi di papan Beranda customer.
+/// ANNOUNCEMENT = pengumuman sementara (mis. dock perbaikan).
+/// HOURS        = catatan jam kantor / shift / hari libur.
+/// GUIDE        = panduan langkah-per-langkah (opsional bergambar/video).
+enum InfoKind {
+  ANNOUNCEMENT
+  HOURS
+  GUIDE
+}
+
 /// Perusahaan customer. Akun login (`User` ber-role CUSTOMER) menempel ke satu
 /// customer; booking dimiliki customer, bukan akun.
 model Customer {
@@ -156,6 +166,8 @@ model User {
   auditLogs         AuditLog[]
   scanAttempts      ScanAttempt[]
   refreshSessions   RefreshSession[]
+  infoItems         InfoItem[]     @relation("InfoItemAuthor")
+  infoReads         InfoRead[]
 
   @@index([customerId])
   @@map("users")
@@ -309,6 +321,7 @@ model Warehouse {
 
   docks     Dock[]
   customers CustomerWarehouse[]
+  infoItems InfoItem[]
 
   @@map("warehouses")
 }
@@ -555,4 +568,62 @@ model ScanAttempt {
   @@index([createdAt])
   @@index([qrToken, createdAt])
   @@map("scan_attempts")
+}
+
+/// Satu baris = satu informasi yang dibaca customer di Beranda.
+/// `warehouse_id` null berarti berlaku untuk semua gudang.
+model InfoItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  kind        InfoKind
+  title       String    @db.VarChar(120)
+  body        String    @default("") @db.VarChar(4000)
+  warehouseId Int?      @map("warehouse_id")
+  sortOrder   Int       @default(0) @map("sort_order")
+  isPinned    Boolean   @default(false) @map("is_pinned")
+  isActive    Boolean   @default(true) @map("is_active")
+  /// Bisa diisi tanggal masa depan = terjadwal.
+  publishedAt DateTime  @default(now()) @map("published_at") @db.Timestamptz(3)
+  expiresAt   DateTime? @map("expires_at") @db.Timestamptz(3)
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  warehouse Warehouse?  @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  createdBy User?       @relation("InfoItemAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  steps     InfoStep[]
+  reads     InfoRead[]
+
+  @@index([kind, isActive, publishedAt])
+  @@map("info_items")
+}
+
+/// Langkah panduan; hanya dipakai item berjenis GUIDE.
+model InfoStep {
+  id        String  @id @default(uuid()) @db.Uuid
+  itemId    String  @map("item_id") @db.Uuid
+  sortOrder Int     @map("sort_order")
+  title     String? @db.VarChar(120)
+  body      String? @db.VarChar(2000)
+  imageUrl  String? @map("image_url") @db.VarChar(255)
+  videoUrl  String? @map("video_url") @db.VarChar(500)
+
+  item InfoItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId, sortOrder])
+  @@map("info_steps")
+}
+
+/// "Sudah dibaca" milik satu akun. Terpisah dari item supaya satu customer
+/// tidak menghilangkan titik "BARU" untuk semua orang.
+model InfoRead {
+  itemId String   @map("item_id") @db.Uuid
+  userId String   @map("user_id") @db.Uuid
+  readAt DateTime @default(now()) @map("read_at") @db.Timestamptz(3)
+
+  item InfoItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, userId])
+  @@index([userId])
+  @@map("info_reads")
 }
