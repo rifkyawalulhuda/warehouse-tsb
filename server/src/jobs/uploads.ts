@@ -22,15 +22,17 @@ const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000
  * Menghapus berkas di folder unggahan yang tidak dirujuk database dan sudah
  * melewati tenggang.
  *
- * Folder yang sama menyimpan empat jenis berkas: gambar panel halaman masuk,
- * logo aplikasi, denah gudang, dan foto profil pengguna. Tiga yang pertama
- * hidup di baris pengaturan dan `warehouses.map_image_url`, foto profil di
- * `users.avatar_url`. Daftar rujukan harus memuat keempatnya: berkas yang lupa
- * didaftarkan akan dianggap yatim dan dihapus, sementara URL-nya tetap
- * disajikan ke tiket supir, peta langsung, dan sidebar pemiliknya.
+ * Folder yang sama menyimpan lima jenis berkas: gambar panel halaman masuk,
+ * logo aplikasi, denah gudang, foto profil pengguna, dan gambar langkah
+ * panduan. Dua yang pertama hidup di baris pengaturan, denah di
+ * `warehouses.map_image_url`, foto profil di `users.avatar_url`, dan gambar
+ * panduan di `info_steps.image_url`. Daftar rujukan harus memuat kelimanya:
+ * berkas yang lupa didaftarkan akan dianggap yatim dan dihapus, sementara
+ * URL-nya tetap disajikan ke tiket supir, peta langsung, sidebar pemiliknya,
+ * dan panduan di Beranda customer.
  */
 export async function pruneOrphanUploads(now: Date = new Date()): Promise<string[]> {
-  const [settings, maps, avatars] = await Promise.all([
+  const [settings, maps, avatars, steps] = await Promise.all([
     getSettings(),
     prisma.warehouse.findMany({
       where: { mapImageUrl: { not: null } },
@@ -40,6 +42,10 @@ export async function pruneOrphanUploads(now: Date = new Date()): Promise<string
       where: { avatarUrl: { not: null } },
       select: { avatarUrl: true },
     }),
+    prisma.infoStep.findMany({
+      where: { imageUrl: { not: null } },
+      select: { imageUrl: true },
+    }),
   ])
 
   const referenced = new Set(
@@ -48,6 +54,7 @@ export async function pruneOrphanUploads(now: Date = new Date()): Promise<string
       uploadedFileName(settings.appLogoUrl),
       ...maps.map((warehouse) => uploadedFileName(warehouse.mapImageUrl)),
       ...avatars.map((user) => uploadedFileName(user.avatarUrl)),
+      ...steps.map((step) => uploadedFileName(step.imageUrl)),
     ].filter((name): name is string => name !== null)
   )
 

@@ -230,3 +230,19 @@ uploadsRouter.put(
  * batas 2 MB yang sama dengan logo sudah lebih dari cukup.
  */
 uploadsRouter.put('/avatar', requireAuth, rawImage, handleUpload('avatar'))
+
+/**
+ * `PUT /api/uploads/info` — gambar langkah panduan di Papan Informasi.
+ *
+ * Hanya admin, karena panduan ditulis admin. Batas 2 MB yang sama dipakai
+ * karena klien memperkecil gambar sebelum mengirim; awalan `info-` pada nama
+ * berkas juga yang memisahkannya dari gambar logo dan foto profil di folder
+ * yang sama, dan disyaratkan oleh validasi simpan langkah.
+ */
+uploadsRouter.put(
+  '/info',
+  requireAuth,
+  requireExactRole('ADMIN'),
+  rawImage,
+  handleUpload('info')
+)

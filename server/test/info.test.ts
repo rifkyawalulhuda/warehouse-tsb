@@ -1,7 +1,12 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { existsSync } from 'node:fs'
+import { unlink, utimes, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import request from 'supertest'
 import { PrismaClient } from '@prisma/client'
 import { createApp } from '../src/app'
+import { UPLOAD_PATH, uploadsDir } from '../src/modules/settings/uploads'
+import { pruneOrphanUploads } from '../src/jobs/uploads'
 import { loginCookie, resetDatabase, seedBase } from './helpers'
 
 /**
@@ -35,6 +40,28 @@ beforeEach(async () => {
   adminCookie = await loginCookie(app, 'admin@test.local')
   customerACookie = await loginCookie(app, 'customer1@test.local')
   customerBCookie = await loginCookie(app, 'customer2@test.local')
+})
+
+/**
+ * Berkas unggahan yang dibuat tes ini di folder disk, dihapus sesudah tiap tes
+ * supaya suite meninggalkan folder unggahan seperti sedia kala. Rute unggahan
+ * dan job pembersih bekerja pada disk yang sama, bukan di database.
+ */
+const createdFiles: string[] = []
+
+async function writeOldUpload(name: string): Promise<string> {
+  const path = join(uploadsDir(), name)
+  await writeFile(path, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+  const when = new Date(Date.now() - 72 * 60 * 60 * 1000)
+  await utimes(path, when, when)
+  createdFiles.push(path)
+  return path
+}
+
+afterEach(async () => {
+  for (const path of createdFiles.splice(0)) {
+    await unlink(path).catch(() => undefined)
+  }
 })
 
 afterAll(async () => {
@@ -465,5 +492,86 @@ describe('admin /api/info/items', () => {
       .delete(`/api/info/items/${item.id}`)
       .set('Cookie', adminCookie)
       .expect(404)
+  })
+})
+
+/*
+ * Gambar langkah panduan diunggah lewat rute sendiri, lalu dirujuk dari
+ * `info_steps.image_url`. Rute dan job pembersih harus sepakat: folder yang
+ * sama tidak boleh menganggap gambar panduan sebagai berkas yatim.
+ */
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x00])
+
+/** URL unggahan yang dikembalikan rute, disimpan supaya berkasnya dibersihkan. */
+function rememberUrl(url: string): string {
+  const name = url.slice(`${UPLOAD_PATH}/`.length)
+  createdFiles.push(join(uploadsDir(), name))
+  return url
+}
+
+describe('PUT /api/uploads/info', () => {
+  it('stores a PNG for an admin and returns a URL the validator accepts', async () => {
+    const response = await request(app)
+      .put('/api/uploads/info')
+      .set('Cookie', adminCookie)
+      .set('Content-Type', 'application/octet-stream')
+      .send(PNG)
+
+    expect(response.status).toBe(200)
+    const url = response.body.data.url as string
+    expect(url).toMatch(/^\/api\/uploads\/info-[A-Za-z0-9-]+\.png$/)
+    expect(existsSync(join(uploadsDir(), url.slice(`${UPLOAD_PATH}/`.length)))).toBe(true)
+
+    // URL hasil rute ini lolos validasi simpan: buktinya bisa dirujuk dari langkah.
+    const saved = await request(app)
+      .post('/api/info/items')
+      .set('Cookie', adminCookie)
+      .send({
+        kind: 'GUIDE',
+        title: 'Cara mengisi tiket',
+        steps: [{ title: 'Buka aplikasi', imageUrl: rememberUrl(url) }],
+      })
+    expect(saved.status).toBe(201)
+  })
+
+  it('refuses a customer and a file that is not PNG or JPEG', async () => {
+    const asCustomer = await request(app)
+      .put('/api/uploads/info')
+      .set('Cookie', customerACookie)
+      .set('Content-Type', 'application/octet-stream')
+      .send(PNG)
+
+    const text = await request(app)
+      .put('/api/uploads/info')
+      .set('Cookie', adminCookie)
+      .set('Content-Type', 'application/octet-stream')
+      .send(Buffer.from('bukan gambar'))
+
+    expect(asCustomer.status).toBe(403)
+    expect(text.status).toBe(400)
+    expect(text.body.error.code).toBe('UPLOAD_TYPE')
+  })
+})
+
+describe('pembersihan berkas gambar panduan', () => {
+  it('keeps an info step image and removes an unreferenced one', async () => {
+    const used = await writeOldUpload('info-dipakai.png')
+    const orphan = await writeOldUpload('info-yatim.png')
+
+    await createInfo({
+      kind: 'GUIDE',
+      title: 'Cara mengisi tiket',
+      steps: [{ title: 'Buka aplikasi', imageUrl: `${UPLOAD_PATH}/info-dipakai.png` }],
+    })
+
+    const removed = await pruneOrphanUploads()
+
+    // Tanpa `info_steps.image_url` di daftar rujukan, job harian akan
+    // menghapus gambar panduan dalam 24 jam sementara URL-nya tetap disajikan.
+    expect(removed).not.toContain('info-dipakai.png')
+    expect(existsSync(used)).toBe(true)
+    expect(removed).toContain('info-yatim.png')
+    expect(existsSync(orphan)).toBe(false)
   })
 })
