@@ -9,6 +9,8 @@ import {
 import type {
   AccountProfile,
   ActivityItem,
+  DashboardLayout,
+  DashboardSurface,
   ActivityType,
   MapAnnotation,
   ApprovalMode,
@@ -65,6 +67,19 @@ export function fetchMe() {
 
 export function fetchAccount() {
   return getData<AccountProfile>('/account')
+}
+
+/** Susunan kartu milik akun ini. Daftar kosong = belum pernah menyimpan. */
+export function fetchDashboardLayouts() {
+  return getData<DashboardLayout[]>('/account/layouts')
+}
+
+/** `cardOrder` harus lengkap, termasuk kartu yang disembunyikan. */
+export function saveDashboardLayout(
+  surface: DashboardSurface,
+  body: { cardOrder: string[]; hidden: string[] }
+) {
+  return putData<DashboardLayout>(`/account/layouts/${surface}`, body)
 }
 
 export function updateProfile(payload: { name?: string; phone?: string }) {

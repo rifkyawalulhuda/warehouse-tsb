@@ -6,6 +6,7 @@ import { bookings } from './bookings'
 import { common } from './common'
 import { customerDashboardEn } from './customer-dashboard'
 import { dashboard } from './dashboard'
+import { dashboardLayoutEn } from './dashboard-layout'
 import { dock } from './dock'
 import { history } from './history'
 import { infoBoard } from './info-board'
@@ -28,6 +29,7 @@ export const en: Record<MessageKey, string> = {
   ...reports,
   ...customerDashboardEn,
   ...dashboard,
+  ...dashboardLayoutEn,
   ...history,
   ...infoBoard,
   ...queue,

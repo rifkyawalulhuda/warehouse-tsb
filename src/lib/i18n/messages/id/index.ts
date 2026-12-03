@@ -5,6 +5,7 @@ import { bookings } from './bookings'
 import { common } from './common'
 import { customerDashboard } from './customer-dashboard'
 import { dashboard } from './dashboard'
+import { dashboardLayout } from './dashboard-layout'
 import { dock } from './dock'
 import { history } from './history'
 import { infoBoard } from './info-board'
@@ -28,6 +29,7 @@ export const id = {
   ...reports,
   ...customerDashboard,
   ...dashboard,
+  ...dashboardLayout,
   ...history,
   ...infoBoard,
   ...queue,

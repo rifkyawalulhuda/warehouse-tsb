@@ -792,6 +792,21 @@ export type InfoBoard = {
   items: InfoItem[]
 }
 
+/** Dashboard yang punya kartu yang bisa diatur. */
+export type DashboardSurface = 'CUSTOMER_HOME' | 'STAFF_DASHBOARD'
+
+/**
+ * Susunan kartu dashboard milik akun sendiri. `cardOrder` memuat SEMUA kartu
+ * termasuk yang disembunyikan, supaya kartu yang dimunculkan lagi kembali ke
+ * tempat semula. Tanpa baris = susunan bawaan.
+ */
+export type DashboardLayout = {
+  surface: DashboardSurface
+  cardOrder: string[]
+  hidden: string[]
+  updatedAt: string
+}
+
 /** Kiriman formulir Admin. Langkah diganti utuh di server, bukan per baris. */
 export type InfoItemInput = {
   kind: InfoKind
