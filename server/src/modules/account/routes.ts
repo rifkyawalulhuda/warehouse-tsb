@@ -14,6 +14,7 @@ import { badRequest, conflict } from '../../lib/http-error'
 import { writeAudit } from '../../lib/audit'
 import { revokeOtherSessions } from '../auth/sessions'
 import { removeUploadedFile, uploadedFileName } from '../settings/uploads'
+import { layoutsRouter } from './layouts'
 
 /**
  * Pengaturan Akun — satu-satunya tempat pengguna mengubah datanya sendiri.
@@ -31,6 +32,7 @@ import { removeUploadedFile, uploadedFileName } from '../settings/uploads'
 export const accountRouter = Router()
 
 accountRouter.use(requireAuth)
+accountRouter.use(layoutsRouter)
 
 /** Data akun yang dikirim ke layar Pengaturan Akun. */
 const profileSelect = {
