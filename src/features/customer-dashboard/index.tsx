@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { CalendarPlus, RefreshCw } from 'lucide-react'
@@ -14,10 +14,14 @@ import { PageHeader } from '@/components/page-header'
 import { ErrorBlock, LoadingBlock } from '@/components/query-state'
 import { pickNextBooking } from '@/features/bookings/booking-view'
 import { NextBookingCard } from '@/features/bookings/components/next-booking-card'
+import {
+  EmptyLayoutNotice,
+  LayoutSheet,
+  LayoutTrigger,
+  useDashboardLayout,
+} from '@/features/dashboard-layout'
 import { AttentionBand } from './components/attention-band'
-import { InfoCard } from './components/info-card'
-import { Metrics, TrendChart } from './components/metrics'
-import { OnSiteCard } from './components/on-site-card'
+import { CustomerCard, CUSTOMER_CARDS, type CustomerCardProps } from './customer-cards'
 import { actionItems, onSiteItems } from './model'
 
 /** Referensi tetap: `?? []` membuat array baru tiap render dan memicu ulang memo. */
@@ -41,6 +45,8 @@ export function CustomerDashboardPage() {
   useRealtimeSync()
   const t = useT()
   const now = useNow()
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const layout = useDashboardLayout('CUSTOMER_HOME', CUSTOMER_CARDS)
 
   const summary = useQuery({
     queryKey: ['reports', 'my', 'summary'],
@@ -77,6 +83,11 @@ export function CustomerDashboardPage() {
     void bookings.refetch()
   }
 
+  const cardProps: CustomerCardProps = {
+    onSite,
+    summary: summary.data,
+  }
+
   return (
     <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>
       <PageHeader
@@ -106,8 +117,20 @@ export function CustomerDashboardPage() {
                 {t('customerDashboard.next.create')}
               </Link>
             </Button>
+            <LayoutTrigger onClick={() => setSheetOpen(true)} />
           </>
         }
+      />
+
+      <LayoutSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        ordered={layout.ordered}
+        hidden={layout.hidden}
+        isSaving={layout.isSaving}
+        onMove={layout.move}
+        onToggle={layout.toggle}
+        onReset={layout.reset}
       />
 
       {isBusy ? (
@@ -119,6 +142,8 @@ export function CustomerDashboardPage() {
         />
       ) : (
         <>
+          {/* Pita tindakan dan jadwal berikutnya tidak pernah ikut diurutkan:
+              keduanya peringatan yang kalau terkubur membuat truk ditolak. */}
           <AttentionBand items={actions} />
 
           {next ? (
@@ -127,19 +152,15 @@ export function CustomerDashboardPage() {
             <NextBookingEmpty hasWaiting={actions.length > 0} />
           )}
 
-          {/* Papan informasi selalu tampil, termasuk saat ringkasan gagal:
-              ia punya query sendiri dan kegagalannya tidak boleh ikut
-              menggantikan booking berikutnya. */}
-          <InfoCard />
-
-          <div className='grid items-start gap-4 xl:grid-cols-2'>
-            <OnSiteCard items={onSite} />
-            {summary.data && (
-              <Metrics kpi={summary.data.kpi} range={summary.data.range} />
-            )}
-          </div>
-
-          <TrendChart series={summary.data?.trend.series ?? []} />
+          {layout.visible.length === 0 ? (
+            <EmptyLayoutNotice onOpen={() => setSheetOpen(true)} />
+          ) : (
+            layout.visible.map((card) => (
+              <Fragment key={card.key}>
+                <CustomerCard cardKey={card.key} props={cardProps} />
+              </Fragment>
+            ))
+          )}
         </>
       )}
     </Main>

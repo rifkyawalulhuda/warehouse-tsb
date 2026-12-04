@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { fetchInfoBoard, fetchMyBookings, fetchMySummary } from '@/lib/api/endpoints'
+import { fetchDashboardLayouts, fetchInfoBoard, fetchMyBookings, fetchMySummary } from '@/lib/api/endpoints'
 import type { Booking, CustomerSummaryResponse } from '@/lib/api/types'
 import { CustomerDashboardPage } from './index'
 
@@ -13,6 +13,7 @@ vi.mock('@/lib/api/endpoints', async (importOriginal) => {
     fetchMySummary: vi.fn(),
     fetchMyBookings: vi.fn(),
     fetchInfoBoard: vi.fn(),
+    fetchDashboardLayouts: vi.fn().mockResolvedValue([]),
   }
 })
 
@@ -118,6 +119,7 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  vi.mocked(fetchDashboardLayouts).mockResolvedValue([])
   summaryMock.mockResolvedValue(makeSummary())
   bookingsMock.mockResolvedValue([])
   vi.mocked(fetchInfoBoard).mockResolvedValue({
@@ -229,6 +231,39 @@ describe('dashboard customer', () => {
 
     await expect
       .element(screen.getByText(/Belum ada trip dalam dua minggu terakhir/))
+      .toBeVisible()
+  })
+
+  it('mengikuti susunan tersimpan dan menyembunyikan kartu yang dimatikan', async () => {
+    vi.mocked(fetchDashboardLayouts).mockResolvedValue([
+      {
+        surface: 'CUSTOMER_HOME',
+        cardOrder: ['metrics', 'onsite', 'info', 'trend'],
+        hidden: ['info'],
+        updatedAt: new Date().toISOString(),
+      },
+    ])
+    const screen = await renderPage()
+
+    await expect.element(screen.getByText('Total trip')).toBeVisible()
+    await expect.element(screen.getByText('Papan Informasi')).not.toBeInTheDocument()
+  })
+
+  it('menampilkan pemberitahuan saat semua kartu disembunyikan', async () => {
+    vi.mocked(fetchDashboardLayouts).mockResolvedValue([
+      {
+        surface: 'CUSTOMER_HOME',
+        cardOrder: ['info', 'onsite', 'metrics', 'trend'],
+        hidden: ['info', 'onsite', 'metrics', 'trend'],
+        updatedAt: new Date().toISOString(),
+      },
+    ])
+    const screen = await renderPage()
+
+    await expect.element(screen.getByText('Semua kartu disembunyikan')).toBeVisible()
+    // Pita tindakan tidak ikut hilang.
+    await expect
+      .element(screen.getByText(/Tidak ada yang perlu dikerjakan/))
       .toBeVisible()
   })
 })
