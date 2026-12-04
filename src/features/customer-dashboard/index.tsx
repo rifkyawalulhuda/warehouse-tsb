@@ -21,7 +21,8 @@ import {
   useDashboardLayout,
 } from '@/features/dashboard-layout'
 import { AttentionBand } from './components/attention-band'
-import { CustomerCard, CUSTOMER_CARDS, type CustomerCardProps } from './customer-cards'
+import { CustomerCard, type CustomerCardProps } from './customer-cards'
+import { CUSTOMER_CARDS } from './customer-cards-meta'
 import { actionItems, onSiteItems } from './model'
 
 /** Referensi tetap: `?? []` membuat array baru tiap render dan memicu ulang memo. */

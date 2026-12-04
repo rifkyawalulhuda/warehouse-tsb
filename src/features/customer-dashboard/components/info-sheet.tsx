@@ -47,7 +47,7 @@ export function InfoSheet({
   // cache; tanpa bekukan ini item yang baru dibaca melompat ke bawah
   // kelompoknya, teks bergeser di bawah mata, dan item yang naik ke layar
   // ikut tertandai.
-  const initialItems = useRef(board.items).current
+  const [initialItems] = useState(board.items)
   const items = useMemo(() => sortInfoItems(initialItems), [initialItems])
 
   /**
