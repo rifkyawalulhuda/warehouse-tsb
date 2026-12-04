@@ -56,7 +56,8 @@ export const master = {
   'master.mapEditor.tool.pin': 'Pin dock',
   'master.mapEditor.pinHint':
     'Pilih alat Pin dock, lalu klik denah untuk menaruh dock yang dipilih.',
-  'master.mapEditor.toolHint.select': 'Klik elemen untuk memilihnya.',
+  'master.mapEditor.toolHint.select':
+    'Klik elemen untuk memilihnya. Tekan Delete untuk menghapus.',
   'master.mapEditor.toolHint.zone': 'Klik denah untuk menaruh zona.',
   'master.mapEditor.toolHint.text': 'Klik denah untuk menaruh teks.',
   'master.mapEditor.toolHint.pin':

@@ -55,7 +55,8 @@ export const master = {
   'master.mapEditor.tool.pin': 'Pin dock',
   'master.mapEditor.pinHint':
     'Choose the Pin dock tool, then click the map to place the selected dock.',
-  'master.mapEditor.toolHint.select': 'Click an element to select it.',
+  'master.mapEditor.toolHint.select':
+    'Click an element to select it. Press Delete to remove it.',
   'master.mapEditor.toolHint.zone': 'Click the map to place a zone.',
   'master.mapEditor.toolHint.text': 'Click the map to place text.',
   'master.mapEditor.toolHint.pin':

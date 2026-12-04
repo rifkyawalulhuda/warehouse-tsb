@@ -382,4 +382,69 @@ describe('WarehouseMapSection', () => {
 
     expect(event.defaultPrevented).toBe(true)
   })
+
+  /**
+   * Tombol Delete menghapus elemen yang sedang dipilih.
+   *
+   * Yang diuji adalah janji ke Admin: setelah mengklik satu elemen, ia tidak
+   * perlu memindahkan tangan ke panel Properti hanya untuk menghapusnya.
+   * Penghapusan tetap masuk riwayat, jadi "Urungkan" harus bisa memulihkannya.
+   */
+  it('menghapus elemen terpilih dengan tombol Delete', async () => {
+    const onSaveAnnotations = vi.fn()
+    const map = makeMap({
+      annotations: [
+        { type: 'text', id: 't1', x: 0.5, y: 0.5, text: 'Pintu', size: 'md' },
+      ],
+    })
+    const screen = await render(
+      <WarehouseMapSection
+        warehouses={warehouses}
+        map={map}
+        onSaveAnnotations={onSaveAnnotations}
+      />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pintu' }))
+    await userEvent.keyboard('{Delete}')
+
+    expect(
+      screen.container.querySelector('[data-annotation="t1"]')
+    ).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan denah' }))
+    expect(onSaveAnnotations).toHaveBeenCalledTimes(1)
+    expect(onSaveAnnotations.mock.calls[0]![0]).toHaveLength(0)
+  })
+
+  /**
+   * Delete di dalam kolom teks harus menghapus huruf, bukan elemennya.
+   *
+   * Kolom "Ubah teks" hanya muncul saat label terpilih — persis keadaan yang
+   * membuat penghapusan lewat papan ketik aktif. Tanpa pengecualian ini,
+   * Admin yang hendak menghapus satu huruf kehilangan seluruh labelnya.
+   */
+  it('tidak menghapus elemen saat Delete ditekan di kolom teks', async () => {
+    const onSaveAnnotations = vi.fn()
+    const map = makeMap({
+      annotations: [
+        { type: 'text', id: 't1', x: 0.5, y: 0.5, text: 'Pintu', size: 'md' },
+      ],
+    })
+    const screen = await render(
+      <WarehouseMapSection
+        warehouses={warehouses}
+        map={map}
+        onSaveAnnotations={onSaveAnnotations}
+      />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pintu' }))
+    await userEvent.click(screen.getByLabelText('Ubah teks'))
+    await userEvent.keyboard('{Delete}')
+
+    expect(
+      screen.container.querySelector('[data-annotation="t1"]')
+    ).not.toBeNull()
+  })
 })

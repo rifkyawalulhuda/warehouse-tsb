@@ -69,6 +69,21 @@ import {
   type Pan,
 } from './annotation-editor-view'
 
+/**
+ * Apakah peristiwa papan ketik berasal dari kolom yang sedang menerima
+ * ketikan. Dipakai penangan Delete: menghapus elemen saat Admin mengetik di
+ * kolom teks akan membuang pekerjaan yang justru sedang ia sunting.
+ */
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return (
+    target.isContentEditable ||
+    target.tagName === 'INPUT' ||
+    target.tagName === 'TEXTAREA' ||
+    target.tagName === 'SELECT'
+  )
+}
+
 export function WarehouseMapSection({
   warehouses,
   map,
@@ -140,6 +155,14 @@ export function WarehouseMapSection({
 
   function apply(next: MapAnnotation[]) {
     setHistory((current) => commit(current, next))
+  }
+
+  function deleteSelectedAnnotation() {
+    if (!selectedAnnotationId) return
+    setHistory((current) =>
+      commit(current, removeAnnotation(current.present, selectedAnnotationId))
+    )
+    setSelectedAnnotationId(null)
   }
 
   const docks = map?.docks ?? []
@@ -237,6 +260,39 @@ export function WarehouseMapSection({
     // termuat; tanpa itu effect pertama berjalan saat ref masih null dan roda
     // mouse tidak pernah terpasang.
   }, [zoom, map?.mapImageUrl])
+
+  /**
+   * Tombol Delete menghapus elemen yang sedang dipilih.
+   *
+   * Pendengar dipasang di `window`, bukan di kanvas atau elemen anotasi:
+   * `begin()` memanggil `preventDefault()` supaya seret tidak memilih teks,
+   * sehingga elemen yang diklik TIDAK menerima fokus dan `onKeyDown` di sana
+   * tidak akan pernah berjalan. Selama ada elemen terpilih, Admin cukup
+   * menekan Delete tanpa memedulikan di mana fokus berada.
+   *
+   * Kolom teks dikecualikan: saat Admin menyunting label, Delete dan Backspace
+   * harus menghapus huruf, bukan menghapus elemen yang sedang disunting.
+   * Backspace ikut ditangani karena papan ketik tanpa tombol Delete
+   * (umumnya di laptop) mengirim Backspace.
+   */
+  useEffect(() => {
+    if (!selectedAnnotationId) return
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Delete' && event.key !== 'Backspace') return
+      if (isEditableTarget(event.target)) return
+      // Tanpa ini, Backspace di sebagian peramban menavigasi ke halaman
+      // sebelumnya dan pekerjaan yang belum disimpan hilang.
+      event.preventDefault()
+      deleteSelectedAnnotation()
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+    // `deleteSelectedAnnotation` memakai `selectedAnnotationId` dari render
+    // yang sama; mendaftarkannya ulang hanya perlu saat pilihan berubah.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedAnnotationId])
 
   function beginPan(event: React.PointerEvent<HTMLDivElement>) {
     // Geser pandangan hanya saat diperbesar, dan hanya dengan tombol tengah
@@ -508,11 +564,7 @@ export function WarehouseMapSection({
               pinScale={map?.mapPinScale ?? 100}
               savingPinScale={savingPinScale}
               onChangePinScale={onChangePinScale}
-              onDelete={() => {
-                if (!selectedAnnotationId) return
-                apply(removeAnnotation(annotations, selectedAnnotationId))
-                setSelectedAnnotationId(null)
-              }}
+              onDelete={deleteSelectedAnnotation}
               onChangeText={(text: string) => {
                 if (!selectedAnnotationId) return
                 apply(updateLabelText(annotations, selectedAnnotationId, text))
