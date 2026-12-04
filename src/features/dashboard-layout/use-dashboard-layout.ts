@@ -65,6 +65,10 @@ export function useDashboardLayout(
   const state = override ?? normalized
 
   const mutation = useMutation({
+    // Mutasi diserialkan: klik cepat mengirim beberapa PUT, dan jawaban yang
+    // datang tidak berurutan bisa membuat `lastSaved` menyimpan versi lama.
+    // Dengan scope, permintaan berikutnya menunggu yang sebelumnya selesai.
+    scope: { id: `dashboard-layout-${surface}` },
     mutationFn: (next: LayoutState) =>
       saveDashboardLayout(surface, { cardOrder: next.order, hidden: next.hidden }),
     onSuccess: (_data, next) => {

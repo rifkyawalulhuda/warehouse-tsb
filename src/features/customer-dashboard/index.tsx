@@ -153,7 +153,7 @@ export function CustomerDashboardPage() {
             <NextBookingEmpty hasWaiting={actions.length > 0} />
           )}
 
-          {layout.visible.length === 0 ? (
+          {layout.isLoading ? null : layout.visible.length === 0 ? (
             <EmptyLayoutNotice onOpen={() => setSheetOpen(true)} />
           ) : (
             layout.visible.map((card) => (

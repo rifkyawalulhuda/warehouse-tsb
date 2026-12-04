@@ -248,7 +248,7 @@ export function DashboardPage() {
           </TabsList>
 
           <TabsContent value='ringkasan' className='space-y-4'>
-            {layout.visible.length === 0 ? (
+            {layout.isLoading ? null : layout.visible.length === 0 ? (
               <EmptyLayoutNotice onOpen={() => setSheetOpen(true)} />
             ) : (
               layout.visible.map((card) => (
