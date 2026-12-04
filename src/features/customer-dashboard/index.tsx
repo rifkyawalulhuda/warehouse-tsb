@@ -132,6 +132,7 @@ export function CustomerDashboardPage() {
         onMove={layout.move}
         onToggle={layout.toggle}
         onReset={layout.reset}
+        note={t('dashboardLayout.note.customer')}
       />
 
       {isBusy ? (
