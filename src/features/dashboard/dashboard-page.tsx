@@ -1,4 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
+import { Fragment, useState } from 'react'
 import { CalendarDays, Download, RefreshCw } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -17,13 +18,19 @@ import { ErrorBlock, LoadingBlock } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ActivityFeed } from './components/activity-feed'
+import {
+  EmptyLayoutNotice,
+  LayoutSheet,
+  LayoutTrigger,
+  useDashboardLayout,
+} from '@/features/dashboard-layout'
 import { ArrivalChart, TurnaroundChart } from './components/charts'
 import { DockGrid } from './components/dock-grid'
 import { DockUtilization } from './components/dock-utilization'
 import { KpiCards, type KpiItem } from './components/kpi-cards'
 import { LateQueue } from './components/late-queue'
-import { ScheduleTable } from './components/schedule-table'
+import { StaffCard, type StaffCardProps } from './summary-cards'
+import { STAFF_CARDS } from './summary-cards-meta'
 
 function LiveDot() {
   return (
@@ -38,6 +45,8 @@ export function DashboardPage() {
   useRealtimeSync()
   const navigate = useNavigate()
   const t = useT()
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const layout = useDashboardLayout('STAFF_DASHBOARD', STAFF_CARDS)
 
   const date = todayISO()
   const weekStart = addDaysISO(date, -6)
@@ -134,6 +143,19 @@ export function DashboardPage() {
     void navigate({ to: '/queue' })
   }
 
+  const staffProps: StaffCardProps = {
+    kpiItems,
+    docks: docks.data ?? [],
+    late: queue.data?.late ?? [],
+    schedule,
+    activity: activity.data ?? [],
+    date,
+    arrivals: today.data?.arrivalsByHour,
+    weekByDay: week.data?.byDay ?? today.data?.byDay,
+    todayByDay: today.data?.byDay,
+    onAssign: goToQueue,
+  }
+
   const isBusy = queue.isPending || docks.isPending
   const isRefreshing =
     !isBusy &&
@@ -191,8 +213,20 @@ export function DashboardPage() {
                 {t('dashboard.openQueue')}
               </Link>
             </Button>
+            <LayoutTrigger onClick={() => setSheetOpen(true)} />
           </>
         }
+      />
+
+      <LayoutSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        ordered={layout.ordered}
+        hidden={layout.hidden}
+        isSaving={layout.isSaving}
+        onMove={layout.move}
+        onToggle={layout.toggle}
+        onReset={layout.reset}
       />
 
       {isBusy ? (
@@ -214,29 +248,15 @@ export function DashboardPage() {
           </TabsList>
 
           <TabsContent value='ringkasan' className='space-y-4'>
-            <KpiCards items={kpiItems} />
-            <div className='grid min-w-0 items-start gap-4 xl:grid-cols-7'>
-              <div className='min-w-0 xl:col-span-4'>
-                <DockGrid docks={docks.data ?? []} />
-              </div>
-              <div className='min-w-0 xl:col-span-3'>
-                <LateQueue rows={queue.data?.late ?? []} onAssign={goToQueue} />
-              </div>
-            </div>
-            <div className='grid min-w-0 items-start gap-4 xl:grid-cols-7'>
-              <div className='min-w-0 xl:col-span-4'>
-                <ScheduleTable date={date} rows={schedule} onAssign={goToQueue} />
-              </div>
-              <div className='min-w-0 xl:col-span-3'>
-                <ActivityFeed items={activity.data ?? []} />
-              </div>
-            </div>
-            {today.data ? (
-              <div className='grid gap-4 xl:grid-cols-2'>
-                <ArrivalChart data={today.data.arrivalsByHour} />
-                <TurnaroundChart data={week.data?.byDay ?? today.data.byDay} />
-              </div>
-            ) : null}
+            {layout.visible.length === 0 ? (
+              <EmptyLayoutNotice onOpen={() => setSheetOpen(true)} />
+            ) : (
+              layout.visible.map((card) => (
+                <Fragment key={card.key}>
+                  <StaffCard cardKey={card.key} props={staffProps} />
+                </Fragment>
+              ))
+            )}
           </TabsContent>
 
           <TabsContent value='dock' className='space-y-4'>
