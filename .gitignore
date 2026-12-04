@@ -44,3 +44,6 @@ server/dist
 # Vitest artifacts (browser screenshots/attachments)
 **/__screenshots__/
 .vitest-attachments/
+
+# Catatan kerja agen (brief, laporan tugas, tangkapan review) — proses, bukan bagian aplikasi
+/.superpowers/
