@@ -1,3 +1,6 @@
 # Engram generated routing sidecars.
 memory.vec.sqlite
 memory.vec.sqlite-*
+
+# Cache hook yang ditulis ulang setiap aktivitas agen — turunan, bukan isi memori.
+agent-hook-cache.json
