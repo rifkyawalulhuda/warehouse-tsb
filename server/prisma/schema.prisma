@@ -136,7 +136,7 @@ model User {
   name         String   @db.VarChar(120)
   email        String   @unique @db.VarChar(160)
   phone        String?  @db.VarChar(24)
-  passwordHash String   @map("password_hash") @db.VarChar(120)
+  passwordHash String?  @map("password_hash") @db.VarChar(120)
   role         Role
   isActive     Boolean  @default(true) @map("is_active")
   /// Memberi hak approve ke non-ADMIN. Role ADMIN selalu berhak tanpa flag ini.
@@ -166,6 +166,7 @@ model User {
   auditLogs         AuditLog[]
   scanAttempts      ScanAttempt[]
   refreshSessions   RefreshSession[]
+  passwordTokens    PasswordToken[]
   infoItems         InfoItem[]     @relation("InfoItemAuthor")
   infoReads         InfoRead[]
   dashboardLayouts  UserDashboardLayout[]
@@ -650,4 +651,26 @@ model UserDashboardLayout {
 
   @@id([userId, surface])
   @@map("user_dashboard_layouts")
+}
+
+enum PasswordTokenPurpose {
+  INVITE
+  RESET
+}
+
+/// Token sekali pakai untuk membuat atau mengatur ulang kata sandi. Yang
+/// disimpan hanya hash SHA-256, sehingga isi tabel tidak bisa dipakai masuk.
+model PasswordToken {
+  id        String              @id @default(uuid()) @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   PasswordTokenPurpose
+  tokenHash String              @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime            @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?           @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("password_tokens")
 }

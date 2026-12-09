@@ -22,6 +22,7 @@ export async function resetDatabase(prisma: PrismaClient) {
       info_reads,
       info_steps,
       info_items,
+      password_tokens,
       refresh_sessions,
       audit_logs,
       scan_attempts,
