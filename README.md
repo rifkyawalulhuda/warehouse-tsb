@@ -43,12 +43,39 @@ membuat password baru.
 | Peran | Email | Halaman awal |
 | :--- | :--- | :--- |
 | Admin | `admin@tsb.test` | `/dashboard` |
-| Customer | `customer@tsb.test` | `/bookings` |
+| Customer | `customer@tsb.test` | `/home` |
 | Security | `gate@tsb.test` | `/scan` |
 | Checker | `checker@tsb.test` | `/dock` |
 
 Seed mengisi satu hari operasional penuh: booking di semua status, antrean terlambat, dan riwayat
 aktivitas — supaya dashboard tidak kosong saat pertama dibuka.
+
+---
+
+## Email (Resend)
+
+Undangan akun customer dan tautan lupa kata sandi dikirim lewat
+[Resend](https://resend.com). Tanpa kunci, aplikasi tetap berjalan: tautan
+dicetak di log API dengan awalan `[mail]`, jadi alur ini bisa dicoba di lokal
+tanpa akun email.
+
+1. Buat akun Resend (paket gratis cukup untuk pemakaian normal gudang).
+2. Verifikasi domain pengirim: tambahkan record **SPF** dan **DKIM** yang
+   ditunjukkan Resend ke DNS domain Anda. Pengirim dari domain yang belum
+   terverifikasi hanya bisa mengirim ke alamat pemilik akun Resend.
+3. Isi variabel di `.env` (lihat `.env.example`):
+   - `RESEND_API_KEY` — API key dari dashboard Resend;
+   - `MAIL_FROM` — mis. `TSB <no-reply@domain-anda.com>`, domainnya yang
+     diverifikasi pada langkah 2;
+   - `MAIL_REPLY_TO` — opsional, alamat balasan bila customer membalas email.
+4. Pastikan `PUBLIC_APP_URL` adalah URL publik yang bisa dibuka customer.
+   Tautan undangan dan reset dibangun dari nilai ini, jadi `localhost` akan
+   menghasilkan tautan yang hanya bisa dibuka di mesin server.
+5. Tanpa `RESEND_API_KEY`, setiap email dicetak ke log API sebagai
+   `[mail] ke=... subjek=... tautan=...` — salin tautannya untuk menguji alur.
+
+Undangan berlaku 7 hari dan tautan lupa kata sandi 1 jam; keduanya sekali
+pakai. Mengirim ulang membatalkan tautan sebelumnya.
 
 ---
 

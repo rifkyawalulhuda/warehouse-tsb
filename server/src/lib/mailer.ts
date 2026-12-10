@@ -55,6 +55,9 @@ export async function sendMail(mail: OutgoingMail): Promise<void> {
   // Tanpa kunci di pengembangan, tautan dicetak ke log supaya alur undangan
   // tetap bisa dicoba tanpa akun Resend. Produksi menolak start tanpa kunci.
   if (!env.mail.resendApiKey) {
+    // Satu-satunya cara memberi tahu pengembang lokal ke mana tautan undangan
+    // pergi saat email tidak dikirim.
+    // eslint-disable-next-line no-console
     console.info('[mail] ke=%s subjek=%s\n%s', mail.to, mail.subject, mail.text)
     return
   }
