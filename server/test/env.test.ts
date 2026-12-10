@@ -14,6 +14,9 @@ const KEYS = [
   'ACCESS_TOKEN_TTL_MINUTES',
   'REFRESH_TOKEN_TTL_DAYS',
   'SCAN_HISTORY_DAYS',
+  'RESEND_API_KEY',
+  'MAIL_FROM',
+  'MAIL_REPLY_TO',
 ] as const
 
 type Key = (typeof KEYS)[number]
@@ -39,7 +42,17 @@ afterEach(() => {
   vi.resetModules()
 })
 
-function load(overrides: Partial<Record<Key, string>>) {
+function load(
+  overrides: Partial<Record<Key, string>>,
+  options: { mail?: boolean } = {}
+) {
+  if (options.mail === false) {
+    delete process.env.RESEND_API_KEY
+    delete process.env.MAIL_FROM
+  } else {
+    process.env.RESEND_API_KEY = 're_test'
+    process.env.MAIL_FROM = 'TSB <no-reply@test.local>'
+  }
   Object.assign(process.env, overrides)
   return import('../src/config/env')
 }
@@ -96,6 +109,57 @@ describe('konfigurasi produksi', () => {
     })
 
     expect(env.jwt.accessSecret).toBe('pendek')
+  })
+})
+
+describe('konfigurasi email produksi', () => {
+  it('menolak produksi tanpa RESEND_API_KEY', async () => {
+    await expect(
+      load(
+        {
+          NODE_ENV: 'production',
+          JWT_ACCESS_SECRET: ACCESS,
+          JWT_REFRESH_SECRET: REFRESH,
+        },
+        { mail: false }
+      )
+    ).rejects.toThrow(/RESEND_API_KEY wajib/)
+  })
+
+  it('menolak produksi tanpa MAIL_FROM', async () => {
+    await expect(
+      load(
+        {
+          NODE_ENV: 'production',
+          JWT_ACCESS_SECRET: ACCESS,
+          JWT_REFRESH_SECRET: REFRESH,
+          RESEND_API_KEY: 're_test',
+        },
+        { mail: false }
+      )
+    ).rejects.toThrow(/MAIL_FROM wajib/)
+  })
+
+  it('menolak MAIL_FROM yang bukan alamat email', async () => {
+    await expect(
+      load({
+        NODE_ENV: 'production',
+        JWT_ACCESS_SECRET: ACCESS,
+        JWT_REFRESH_SECRET: REFRESH,
+        MAIL_FROM: 'TSB',
+      })
+    ).rejects.toThrow(/MAIL_FROM harus berisi alamat email/)
+  })
+
+  it('menerima produksi dengan email lengkap', async () => {
+    const { env } = await load({
+      NODE_ENV: 'production',
+      JWT_ACCESS_SECRET: ACCESS,
+      JWT_REFRESH_SECRET: REFRESH,
+      RESEND_API_KEY: 're_test',
+      MAIL_FROM: 'TSB <no-reply@test.local>',
+    })
+    expect(env.mail.from).toContain('@')
   })
 })
 

@@ -1,0 +1,85 @@
+import { env } from '../config/env'
+
+export type OutgoingMail = {
+  to: string
+  subject: string
+  html: string
+  text: string
+}
+
+export type SentMail = OutgoingMail
+
+export class EmailSendError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'EmailSendError'
+  }
+}
+
+const MAX_OUTBOX = 50
+const outbox: SentMail[] = []
+
+/** Email tes tidak keluar ke jaringan; tes membacanya dari sini. */
+export function getSentMails(): readonly SentMail[] {
+  return outbox
+}
+
+export function clearMailOutbox(): void {
+  outbox.length = 0
+}
+
+function resendErrorMessage(body: string): string {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      'message' in parsed &&
+      typeof parsed.message === 'string'
+    ) {
+      return parsed.message
+    }
+  } catch {
+    // Bukan JSON; pakai badan respons apa adanya.
+  }
+  return body
+}
+
+export async function sendMail(mail: OutgoingMail): Promise<void> {
+  if (env.nodeEnv === 'test') {
+    outbox.push(mail)
+    if (outbox.length > MAX_OUTBOX) outbox.shift()
+    return
+  }
+
+  // Tanpa kunci di pengembangan, tautan dicetak ke log supaya alur undangan
+  // tetap bisa dicoba tanpa akun Resend. Produksi menolak start tanpa kunci.
+  if (!env.mail.resendApiKey) {
+    console.info('[mail] ke=%s subjek=%s\n%s', mail.to, mail.subject, mail.text)
+    return
+  }
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.mail.resendApiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: env.mail.from,
+      to: [mail.to],
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+      ...(env.mail.replyTo ? { reply_to: env.mail.replyTo } : {}),
+    }),
+    signal: AbortSignal.timeout(10_000),
+  })
+
+  if (!response.ok) {
+    const body = await response.text()
+    throw new EmailSendError(
+      `Resend ${response.status}: ${resendErrorMessage(body)}`
+    )
+  }
+}

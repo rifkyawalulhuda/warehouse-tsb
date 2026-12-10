@@ -89,12 +89,33 @@ if (process.env.NODE_ENV === 'production' && accessSecret === refreshSecret) {
   throw new Error('JWT_ACCESS_SECRET dan JWT_REFRESH_SECRET harus berbeda di produksi')
 }
 
+const resendApiKey = process.env.RESEND_API_KEY?.trim() ?? ''
+const mailFrom = process.env.MAIL_FROM?.trim() || 'TSB <no-reply@localhost>'
+
+// Email adalah satu-satunya jalan customer membuat kata sandi, jadi kunci yang
+// hilang di produksi harus menghentikan start — bukan baru terlihat sebagai
+// undangan yang tidak pernah sampai.
+if (process.env.NODE_ENV === 'production') {
+  if (!resendApiKey) throw new Error('RESEND_API_KEY wajib diisi di produksi')
+  if (!process.env.MAIL_FROM?.trim()) {
+    throw new Error('MAIL_FROM wajib diisi di produksi')
+  }
+  if (!mailFrom.includes('@')) {
+    throw new Error('MAIL_FROM harus berisi alamat email')
+  }
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   isProduction: process.env.NODE_ENV === 'production',
   port: optionalNumber('PORT', 4000, { min: 1, max: 65535 }),
   appOrigin: process.env.APP_ORIGIN ?? 'http://localhost:5173',
   publicAppUrl: process.env.PUBLIC_APP_URL ?? 'http://localhost:5173',
+  mail: {
+    resendApiKey,
+    from: mailFrom,
+    replyTo: process.env.MAIL_REPLY_TO?.trim() ?? '',
+  },
   databaseUrl: required('DATABASE_URL'),
   /** Umur jejak pemindaian gate sebelum dihapus job pembersih. */
   scanHistoryDays: optionalNumber('SCAN_HISTORY_DAYS', 90, { min: 1, max: 3650 }),
