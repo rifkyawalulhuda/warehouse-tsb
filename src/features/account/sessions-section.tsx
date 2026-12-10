@@ -45,12 +45,18 @@ export function SessionsSection({ profile }: { profile: AccountProfile }) {
 
   // Sesi ini selalu ikut dihitung, jadi "1" berarti hanya perangkat ini.
   const others = Math.max(0, profile.activeSessions - 1)
+  const countLabel =
+    profile.activeSessions === 1
+      ? t('account.sessions.countOne')
+      : t('account.sessions.count', { count: profile.activeSessions })
 
   return (
     <SectionPanel
+      collapsible
       icon={MonitorSmartphone}
       title={t('account.sessions.title')}
       description={t('account.sessions.description')}
+      summary={countLabel}
       footerNote={
         others === 0
           ? t('account.sessions.onlyThis')
@@ -58,11 +64,7 @@ export function SessionsSection({ profile }: { profile: AccountProfile }) {
       }
     >
       <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
-        <p className='text-sm font-medium'>
-          {profile.activeSessions === 1
-            ? t('account.sessions.countOne')
-            : t('account.sessions.count', { count: profile.activeSessions })}
-        </p>
+        <p className='text-sm font-medium'>{countLabel}</p>
         <Button
           variant='outline'
           size='sm'

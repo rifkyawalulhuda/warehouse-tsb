@@ -19,10 +19,9 @@ export const account: Record<
   'account.profile.phoneHint':
     'Optional. Used by the Admin to reach you about scheduling.',
   'account.profile.saved': 'Profile updated.',
+  'account.profile.noPhone': 'No phone number yet',
 
   'account.avatar.title': 'Profile photo',
-  'account.avatar.description':
-    'This photo appears in the sidebar corner, replacing the initials of your name.',
   'account.avatar.upload': 'Choose photo',
   'account.avatar.changePhoto': 'Change profile photo',
   'account.avatar.replace': 'Replace photo',
@@ -34,8 +33,6 @@ export const account: Record<
     'This file could not be read as an image. Try another photo (PNG or JPG).',
   'account.avatar.saved': 'Profile photo updated.',
   'account.avatar.removed': 'Profile photo removed.',
-  'account.avatar.footer':
-    'Only you can see this photo — staff and other customers cannot.',
   'account.avatar.removeTitle': 'Remove profile photo?',
   'account.avatar.removeBody':
     'The photo will be deleted and the avatar will show your initials again. This cannot be undone.',
@@ -59,7 +56,8 @@ export const account: Record<
 
   'account.password.title': 'Password',
   'account.password.description':
-    'At least 7 characters. After changing it, other devices are signed out and must sign in again; this device stays signed in.',
+    'At least 8 characters with an uppercase letter, a lowercase letter, a number, and a symbol. After changing it, other devices are signed out and must sign in again; this device stays signed in.',
+  'account.password.summary': 'Use a strong password for this account',
   'account.password.current': 'Current password',
   'account.password.new': 'New password',
   'account.password.repeat': 'Repeat new password',
@@ -72,6 +70,7 @@ export const account: Record<
   'account.password.mismatch': 'The two new passwords do not match.',
 
   'account.sessions.title': 'Devices & sessions',
+  'account.sessions.active': 'Active sessions',
   'account.sessions.description':
     'How many devices are still signed in to this account. If you see a device you do not recognise, sign them all out and then change your password.',
   'account.sessions.count': '{count} devices are signed in',

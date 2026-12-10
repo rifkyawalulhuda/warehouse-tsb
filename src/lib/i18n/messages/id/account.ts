@@ -25,10 +25,9 @@ export const account = {
   'account.profile.phoneHint':
     'Opsional. Dipakai Admin bila perlu menghubungi Anda soal jadwal.',
   'account.profile.saved': 'Profil diperbarui.',
+  'account.profile.noPhone': 'Nomor HP belum diisi',
 
   'account.avatar.title': 'Foto profil',
-  'account.avatar.description':
-    'Foto ini tampil di pojok sidebar, menggantikan inisial huruf nama Anda.',
   'account.avatar.upload': 'Pilih foto',
   'account.avatar.changePhoto': 'Ganti foto profil',
   'account.avatar.replace': 'Ganti foto',
@@ -40,8 +39,6 @@ export const account = {
     'Berkas ini tidak bisa dibaca sebagai gambar. Coba foto lain (PNG atau JPG).',
   'account.avatar.saved': 'Foto profil diperbarui.',
   'account.avatar.removed': 'Foto profil dihapus.',
-  'account.avatar.footer':
-    'Hanya Anda yang melihat foto ini — staf dan customer lain tidak.',
   'account.avatar.removeTitle': 'Hapus foto profil?',
   'account.avatar.removeBody':
     'Foto akan dihapus dan avatar kembali menampilkan inisial huruf nama Anda. Tindakan ini tidak bisa dibatalkan.',
@@ -65,7 +62,8 @@ export const account = {
 
   'account.password.title': 'Kata sandi',
   'account.password.description':
-    'Minimal 7 karakter. Setelah diganti, perangkat lain dikeluarkan dan harus masuk ulang; perangkat ini tetap masuk.',
+    'Minimal 8 karakter dengan huruf besar, huruf kecil, angka, dan simbol. Setelah diganti, perangkat lain dikeluarkan dan harus masuk ulang; perangkat ini tetap masuk.',
+  'account.password.summary': 'Gunakan kata sandi yang kuat untuk akun ini',
   'account.password.current': 'Kata sandi sekarang',
   'account.password.new': 'Kata sandi baru',
   'account.password.repeat': 'Ulangi kata sandi baru',
@@ -78,6 +76,7 @@ export const account = {
   'account.password.mismatch': 'Kedua kata sandi baru belum sama.',
 
   'account.sessions.title': 'Perangkat & sesi',
+  'account.sessions.active': 'Sesi aktif',
   'account.sessions.description':
     'Jumlah perangkat yang masih masuk ke akun ini. Bila Anda melihat perangkat yang tidak Anda kenali, keluarkan semuanya lalu ganti kata sandi.',
   'account.sessions.count': '{count} perangkat sedang masuk',

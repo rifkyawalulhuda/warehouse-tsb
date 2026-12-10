@@ -63,9 +63,18 @@ export function ProfileSection({ profile }: { profile: AccountProfile }) {
 
   return (
     <SectionPanel
+      collapsible
       icon={UserRound}
       title={t('account.profile.title')}
       description={t('account.profile.description')}
+      // Ringkasan memakai nilai TERSIMPAN, bukan isian yang sedang diketik:
+      // kartu terlipat harus menjawab "apa yang tercatat", bukan "apa yang
+      // belum disimpan".
+      summary={
+        profile.phone
+          ? `${profile.name} · ${profile.phone}`
+          : `${profile.name} · ${t('account.profile.noPhone')}`
+      }
       error={problem}
       dirty={dirty}
       pending={save.isPending}

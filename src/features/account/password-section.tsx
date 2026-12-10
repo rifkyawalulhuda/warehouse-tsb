@@ -63,9 +63,11 @@ export function PasswordSection() {
 
   return (
     <SectionPanel
+      collapsible
       icon={KeyRound}
       title={t('account.password.title')}
       description={t('account.password.description')}
+      summary={t('account.password.summary')}
       error={problem}
       dirty={dirty}
       pending={save.isPending}

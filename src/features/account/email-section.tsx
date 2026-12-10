@@ -67,9 +67,11 @@ export function EmailSection({ profile }: { profile: AccountProfile }) {
 
   return (
     <SectionPanel
+      collapsible
       icon={AtSign}
       title={t('account.email.title')}
       description={t('account.email.description')}
+      summary={profile.email}
       error={problem}
       dirty={dirty}
       pending={save.isPending}

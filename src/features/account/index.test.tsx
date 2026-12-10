@@ -62,29 +62,91 @@ async function mount(profile: AccountProfile) {
   return render(<AccountPage />, { wrapper: Wrap })
 }
 
-/** Tombol simpan milik seksi yang judulnya disebut. */
-async function saveButtonOf(
+/** Kartu seksi yang judulnya disebut. */
+function findSection(
   screen: Awaited<ReturnType<typeof mount>>,
   section: string
 ) {
   const panels = screen.container.querySelectorAll('section')
   for (const panel of panels) {
     if (panel.querySelector('h2')?.textContent?.trim() !== section) continue
-    const buttons = panel.querySelectorAll('button')
-    const save = buttons[buttons.length - 1]
-    if (save) return save as HTMLButtonElement
+    return panel as HTMLElement
   }
   throw new Error(`Seksi "${section}" tidak ditemukan`)
 }
 
+/**
+ * Buka kartu seksi bila masih terlipat.
+ *
+ * Semua kartu mulai terlipat, jadi setiap tes yang menyentuh isinya harus
+ * membukanya lebih dulu — sama seperti pengguna.
+ */
+async function openSection(
+  screen: Awaited<ReturnType<typeof mount>>,
+  section: string
+) {
+  const panel = findSection(screen, section)
+  const trigger = panel.querySelector(
+    'button[aria-expanded]'
+  ) as HTMLButtonElement | null
+  if (trigger && trigger.getAttribute('aria-expanded') === 'false') {
+    await userEvent.click(trigger)
+    await vi.waitFor(() =>
+      expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    )
+  }
+  return panel
+}
+
+/** Tombol simpan milik seksi yang sudah dibuka. */
+function saveButtonOf(panel: HTMLElement) {
+  const buttons = panel.querySelectorAll('button')
+  const save = buttons[buttons.length - 1]
+  if (!save) throw new Error('Tombol simpan tidak ditemukan')
+  return save as HTMLButtonElement
+}
+
 describe('Pengaturan Akun', () => {
+  it('mulai terlipat, menyebut ringkasannya, dan terbuka saat judul diklik', async () => {
+    const screen = await mount(makeProfile())
+
+    const panel = findSection(screen, 'Profil')
+    const trigger = panel.querySelector(
+      'button[aria-expanded]'
+    ) as HTMLButtonElement
+
+    // Semua kartu mulai terlipat: halaman dibuka untuk satu keperluan, bukan
+    // untuk melihat lima formulir sekaligus.
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(panel.querySelector('#account-name')).toBeNull()
+
+    // Ringkasan memakai nilai tersimpan, jadi kartu terlipat tetap menjawab
+    // "apa yang tercatat" tanpa perlu dibuka.
+    expect(panel.textContent).toContain('Siti Nurhaliza')
+    expect(panel.textContent).toContain('0812 3456 7890')
+
+    await openSection(screen, 'Profil')
+    await expect
+      .element(screen.getByLabelText('Nama lengkap'))
+      .toBeInTheDocument()
+  })
+
+  it('menampilkan email sebagai ringkasan kartu Email yang terlipat', async () => {
+    const screen = await mount(makeProfile())
+
+    const panel = findSection(screen, 'Email')
+    expect(panel.textContent).toContain('siti@gudang-nusantara.co.id')
+    expect(panel.querySelector('#account-email-new')).toBeNull()
+  })
+
   it('menonaktifkan simpan profil sampai ada perubahan, lalu mengirim nilai terpangkas', async () => {
     updateProfile.mockResolvedValue(
       makeProfile({ name: 'Siti N.', phone: null })
     )
     const screen = await mount(makeProfile())
 
-    const save = await saveButtonOf(screen, 'Profil')
+    const panel = await openSection(screen, 'Profil')
+    const save = saveButtonOf(panel)
     expect(save.disabled).toBe(true)
 
     const name = screen.getByLabelText('Nama lengkap')
@@ -106,6 +168,7 @@ describe('Pengaturan Akun', () => {
 
   it('menolak email yang tidak sama tanpa memanggil server', async () => {
     const screen = await mount(makeProfile())
+    const panel = await openSection(screen, 'Email')
 
     await userEvent.type(
       screen.getByLabelText('Email baru', { exact: true }),
@@ -120,7 +183,7 @@ describe('Pengaturan Akun', () => {
       'rahasia123'
     )
 
-    const save = await saveButtonOf(screen, 'Email')
+    const save = saveButtonOf(panel)
     await vi.waitFor(() => expect(save.disabled).toBe(false))
     await userEvent.click(save)
 
@@ -132,6 +195,7 @@ describe('Pengaturan Akun', () => {
 
   it('menolak email baru yang sama dengan email sekarang', async () => {
     const screen = await mount(makeProfile())
+    const panel = await openSection(screen, 'Email')
 
     // Huruf besar-kecil bukan perubahan: server menyimpan email dalam huruf
     // kecil, jadi kalau lolos pemeriksaan klien, server menolaknya dengan pesan
@@ -149,7 +213,7 @@ describe('Pengaturan Akun', () => {
       'rahasia123'
     )
 
-    const save = await saveButtonOf(screen, 'Email')
+    const save = saveButtonOf(panel)
     await vi.waitFor(() => expect(save.disabled).toBe(false))
     await userEvent.click(save)
 
@@ -161,6 +225,7 @@ describe('Pengaturan Akun', () => {
 
   it('menolak kata sandi baru yang tidak sama tanpa memanggil server', async () => {
     const screen = await mount(makeProfile())
+    const panel = await openSection(screen, 'Kata sandi')
 
     await userEvent.type(
       screen.getByLabelText('Kata sandi sekarang', { exact: true }),
@@ -175,7 +240,7 @@ describe('Pengaturan Akun', () => {
       'Sandibaru124!'
     )
 
-    const save = await saveButtonOf(screen, 'Kata sandi')
+    const save = saveButtonOf(panel)
     await vi.waitFor(() => expect(save.disabled).toBe(false))
     await userEvent.click(save)
 
@@ -187,6 +252,7 @@ describe('Pengaturan Akun', () => {
 
   it('menonaktifkan tombol keluarkan bila hanya perangkat ini yang masuk', async () => {
     const screen = await mount(makeProfile({ activeSessions: 1 }))
+    await openSection(screen, 'Perangkat & sesi')
 
     await expect
       .element(screen.getByText('1 perangkat sedang masuk'))
@@ -201,6 +267,7 @@ describe('Pengaturan Akun', () => {
 
   it('menawarkan keluarkan perangkat lain saat ada sesi kedua', async () => {
     const screen = await mount(makeProfile({ activeSessions: 3 }))
+    await openSection(screen, 'Perangkat & sesi')
 
     await expect
       .element(screen.getByText('3 perangkat sedang masuk'))
