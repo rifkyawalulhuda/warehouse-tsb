@@ -67,8 +67,7 @@ export const account: Record<
   'account.password.savedRevoked':
     'Password updated. {count} other devices were signed out.',
   'account.password.currentMissing': 'Enter your current password.',
-  'account.password.weak':
-    'The new password does not meet all requirements.',
+  'account.password.weak': 'The new password does not meet all requirements.',
   'account.password.same': 'The new password is the same as the current one.',
   'account.password.mismatch': 'The two new passwords do not match.',
 

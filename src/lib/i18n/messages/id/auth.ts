@@ -1,6 +1,6 @@
 export const auth = {
   'auth.title': 'Masuk',
-  'auth.subtitle': 'Gunakan email dan password yang diberikan Admin gudang.',
+  'auth.subtitle': 'Masuk dengan email dan kata sandi akun Anda.',
   'auth.noAccount': 'Belum punya akun? Hubungi Admin gudang untuk didaftarkan.',
   'auth.email': 'Email',
   'auth.password': 'Password',

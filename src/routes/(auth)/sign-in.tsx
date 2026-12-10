@@ -4,6 +4,8 @@ import { SignIn } from '@/features/auth/sign-in'
 
 const searchSchema = z.object({
   redirect: z.string().optional(),
+  email: z.string().optional(),
+  reset: z.coerce.number().optional(),
 })
 
 export const Route = createFileRoute('/(auth)/sign-in')({

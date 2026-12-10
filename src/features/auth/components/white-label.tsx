@@ -1,6 +1,6 @@
-import { BrandLogo } from '@/components/brand-logo'
 import { useBranding } from '@/lib/branding'
 import { cn } from '@/lib/utils'
+import { BrandLogo } from '@/components/brand-logo'
 
 /**
  * Sisi kanan halaman masuk.

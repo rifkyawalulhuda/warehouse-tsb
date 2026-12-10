@@ -43,7 +43,8 @@ export const users = {
   'users.created': 'Akun {email} dibuat',
 
   'users.editTitle': 'Ubah pengguna',
-  'users.editDesc': 'Perbarui data akun {email}{self}. Kosongkan password bila tidak ingin menggantinya.',
+  'users.editDesc':
+    'Perbarui data akun {email}{self}. Kosongkan password bila tidak ingin menggantinya.',
   'users.editDescSelf': ' (akun Anda sendiri)',
   'users.emailIsLogin': 'Email adalah identitas login.',
   'users.roleSelfLocked': 'Peran Anda sendiri tidak dapat diubah.',

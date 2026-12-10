@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { AlertCircle, Loader2, LogIn } from 'lucide-react'
 import { toast } from 'sonner'
+import { homeForRole, useAuthStore } from '@/stores/auth-store'
 import { apiErrorMessage } from '@/lib/api/client'
 import { login } from '@/lib/api/endpoints'
 import { useT } from '@/lib/i18n'
-import { homeForRole, useAuthStore } from '@/stores/auth-store'
 import { Button } from '@/components/ui/button'
 import {
   Form,
@@ -25,11 +25,17 @@ type FormValues = { email: string; password: string }
 
 interface UserAuthFormProps extends React.HTMLAttributes<HTMLFormElement> {
   redirectTo?: string
+  /** Email yang sudah diisi, mis. setelah membuat kata sandi baru. */
+  initialEmail?: string
+  /** Menampilkan pemberitahuan bahwa kata sandi baru sudah tersimpan. */
+  resetNotice?: boolean
 }
 
 export function UserAuthForm({
   className,
   redirectTo,
+  initialEmail,
+  resetNotice,
   ...props
 }: UserAuthFormProps) {
   const [isLoading, setIsLoading] = useState(false)
@@ -51,7 +57,7 @@ export function UserAuthForm({
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: initialEmail ?? '', password: '' },
   })
 
   async function onSubmit(values: FormValues) {
@@ -90,6 +96,14 @@ export function UserAuthForm({
         aria-busy={isLoading}
         {...props}
       >
+        {resetNotice && (
+          <p
+            role='status'
+            className='rounded-lg border border-emerald-600/30 bg-emerald-600/5 px-3 py-2 text-[13px] leading-snug text-emerald-800 dark:text-emerald-300'
+          >
+            {t('auth.resetSuccess')}
+          </p>
+        )}
         <FormField
           control={form.control}
           name='email'
@@ -130,12 +144,23 @@ export function UserAuthForm({
             </FormItem>
           )}
         />
+        <div className='-mt-1 flex justify-end'>
+          <Link
+            to='/forgot-password'
+            className='text-xs font-medium text-primary hover:underline'
+          >
+            {t('auth.forgotLink')}
+          </Link>
+        </div>
         {error && (
           <p
             role='alert'
             className='flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] leading-snug text-destructive'
           >
-            <AlertCircle className='mt-0.5 size-4 shrink-0' aria-hidden='true' />
+            <AlertCircle
+              className='mt-0.5 size-4 shrink-0'
+              aria-hidden='true'
+            />
             <span>{error}</span>
           </p>
         )}

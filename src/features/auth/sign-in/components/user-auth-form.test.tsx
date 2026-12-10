@@ -81,6 +81,32 @@ describe('UserAuthForm', () => {
     await expect.element(submitButton).toBeInTheDocument()
   })
 
+  it('menampilkan tautan lupa kata sandi', async () => {
+    await expect
+      .element(screen.getByText(/Lupa kata sandi/))
+      .toBeInTheDocument()
+  })
+
+  it('mengisi email awal dari halaman sebelumnya', async () => {
+    await screen.unmount()
+    vi.clearAllMocks()
+    const { getByRole } = await render(
+      <UserAuthForm initialEmail='budi@test.local' />
+    )
+
+    await expect
+      .element(getByRole('textbox', { name: /Email/i }))
+      .toHaveValue('budi@test.local')
+  })
+
+  it('memberi tahu bahwa kata sandi baru sudah tersimpan', async () => {
+    await screen.unmount()
+    vi.clearAllMocks()
+    const { getByText } = await render(<UserAuthForm resetNotice />)
+
+    await expect.element(getByText(/berhasil dibuat/)).toBeInTheDocument()
+  })
+
   it('memperingatkan Caps Lock walau yang diketik kolom email', async () => {
     // Deteksi Caps Lock berlaku sehalaman: pengguna sering menyalakannya saat
     // mengisi email, sebelum sempat mengetik password.

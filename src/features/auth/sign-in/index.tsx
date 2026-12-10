@@ -1,15 +1,15 @@
 import { useSearch } from '@tanstack/react-router'
-import { BrandLogo } from '@/components/brand-logo'
 import { CapsDiagnostic } from '@/dev/caps-diagnostic'
 import { useBranding, tabTitle } from '@/lib/branding'
+import { useT } from '@/lib/i18n'
 import { useDocumentTitle } from '@/lib/use-document-title'
 import { useFavicon } from '@/lib/use-favicon'
-import { useT } from '@/lib/i18n'
+import { BrandLogo } from '@/components/brand-logo'
 import { AuthLayout } from '../auth-layout'
 import { UserAuthForm } from './components/user-auth-form'
 
 export function SignIn() {
-  const { redirect } = useSearch({ from: '/(auth)/sign-in' })
+  const { redirect, email, reset } = useSearch({ from: '/(auth)/sign-in' })
   const brand = useBranding()
   const t = useT()
   useDocumentTitle(tabTitle(brand.appName, brand.appShortName))
@@ -46,7 +46,11 @@ export function SignIn() {
         {t('auth.subtitle')}
       </p>
 
-      <UserAuthForm redirectTo={redirect} />
+      <UserAuthForm
+        redirectTo={redirect}
+        initialEmail={email}
+        resetNotice={reset === 1}
+      />
 
       <p className='mt-6 text-xs text-muted-foreground'>
         {t('auth.noAccount')}
