@@ -2,15 +2,22 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import request from 'supertest'
 import { PrismaClient } from '@prisma/client'
 import { createApp } from '../src/app'
+import { clearMailOutbox, getSentMails } from '../src/lib/mailer'
 import { loginCookie, resetDatabase, seedBase, TEST_PASSWORD } from './helpers'
 
 const prisma = new PrismaClient()
 const app = createApp()
 
+function tokenFromText(text: string): string {
+  const url = text.match(/https?:\/\/\S+/)![0]
+  return new URL(url).searchParams.get('token')!
+}
+
 let adminCookie: string
 
 beforeEach(async () => {
   await resetDatabase(prisma)
+  clearMailOutbox()
   await seedBase(prisma)
   adminCookie = await loginCookie(app, 'admin@test.local')
 })
@@ -179,20 +186,37 @@ describe('akun login di dalam customer', () => {
       .send({
         name: 'Staf Baru',
         email: 'staf.baru@alpha.test',
-        password: TEST_PASSWORD,
       })
 
     expect(created.status).toBe(201)
+    expect(created.body.data.hasPassword).toBe(false)
 
     const stored = await prisma.user.findUniqueOrThrow({
       where: { email: 'staf.baru@alpha.test' },
-      select: { role: true, customerId: true },
+      select: { role: true, customerId: true, passwordHash: true },
     })
     expect(stored.role).toBe('CUSTOMER')
     expect(stored.customerId).toBe(customer.id)
+    expect(stored.passwordHash).toBeNull()
 
-    // Akun itu benar-benar bisa login.
-    const cookie = await loginCookie(app, 'staf.baru@alpha.test')
+    // Akun baru belum punya kata sandi; ia harus membuatnya lewat tautan
+    // undangan, lalu bisa masuk dengan kata sandi buatannya sendiri.
+    const token = tokenFromText(getSentMails()[0]!.text)
+    const set = await request(app)
+      .post('/api/auth/password/set')
+      .send({ token, password: 'Rahasia123!' })
+    expect(set.status).toBe(200)
+
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'staf.baru@alpha.test', password: 'Rahasia123!' })
+    expect(login.status).toBe(200)
+    const cookies = login.headers['set-cookie']
+    const cookie = (Array.isArray(cookies) ? cookies : [cookies])
+      .filter(Boolean)
+      .map((value) => value!.split(';')[0])
+      .join('; ')
+
     const me = await request(app).get('/api/auth/me').set('Cookie', cookie)
     expect(me.status).toBe(200)
     expect(me.body.data.customerId).toBe(customer.id)
@@ -220,7 +244,7 @@ describe('akun login di dalam customer', () => {
     const created = await request(app)
       .post(`/api/customers/${customer.id}/users`)
       .set('Cookie', adminCookie)
-      .send({ name: 'Staf Baru', email: 'staf2@alpha.test', password: TEST_PASSWORD })
+      .send({ name: 'Staf Baru', email: 'staf2@alpha.test' })
 
     expect(created.status).toBe(409)
     expect(created.body.error.code).toBe('CUSTOMER_INACTIVE')

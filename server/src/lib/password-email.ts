@@ -13,9 +13,6 @@ type PasswordEmailUser = {
   id: string
   name: string
   email: string
-  role: string
-  isActive: boolean
-  customerId: string | null
 }
 
 type IssuePasswordEmailInput = {

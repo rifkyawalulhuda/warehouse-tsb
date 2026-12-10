@@ -4,15 +4,33 @@ import type { Prisma } from '@prisma/client'
 import { prisma, type Tx } from '../../lib/prisma'
 import { parse } from '../../lib/validate'
 import { requireAuth, requireExactRole } from '../../middleware/auth'
-import { hashPassword } from '../../lib/auth'
 import { revokeUserSessions } from '../auth/sessions'
 import { badRequest, conflict, notFound } from '../../lib/http-error'
 import { pathParam } from '../../lib/params'
 import { writeAudit } from '../../lib/audit'
+import { issuePasswordEmail } from '../../lib/password-email'
+import { revokePasswordTokens } from '../../lib/password-tokens'
 
 export const customersRouter = Router()
 
 customersRouter.use(requireAuth)
+
+const accountSelect = {
+  id: true,
+  name: true,
+  email: true,
+  phone: true,
+  isActive: true,
+  canApproveBooking: true,
+  createdAt: true,
+  passwordHash: true,
+} as const
+
+/** Jangan pernah kirim hash kata sandi ke klien; cukup status punya/tidak. */
+function toAccount<T extends { passwordHash: string | null }>(row: T) {
+  const { passwordHash, ...rest } = row
+  return { ...rest, hasPassword: passwordHash !== null }
+}
 
 /**
  * Daftar ringkas untuk dropdown filter laporan.
@@ -90,15 +108,7 @@ customersRouter.get('/:id', requireExactRole('ADMIN'), async (req, res, next) =>
       where: { id },
       include: {
         users: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-            isActive: true,
-            canApproveBooking: true,
-            createdAt: true,
-          },
+          select: accountSelect,
           orderBy: { createdAt: 'asc' },
         },
         _count: { select: { bookings: true } },
@@ -107,7 +117,13 @@ customersRouter.get('/:id', requireExactRole('ADMIN'), async (req, res, next) =>
     })
     if (!customer) throw notFound('Customer tidak ditemukan')
 
-    res.json({ data: withWarehouses(customer) })
+    const { users, ...rest } = customer
+    res.json({
+      data: {
+        ...withWarehouses(rest),
+        users: users.map(toAccount),
+      },
+    })
   } catch (error) {
     next(error)
   }
@@ -409,7 +425,6 @@ const accountCreateSchema = z.object({
   name: z.string().trim().min(2, 'Nama wajib diisi').max(120),
   email: z.email('Format email tidak valid').transform((v) => v.trim().toLowerCase()),
   phone: z.string().trim().max(24).optional(),
-  password: z.string().min(7, 'Password minimal 7 karakter'),
 })
 
 customersRouter.post(
@@ -443,27 +458,28 @@ customersRouter.post(
           phone: body.phone,
           role: 'CUSTOMER',
           customerId: id,
-          passwordHash: await hashPassword(body.password),
+          passwordHash: null,
         },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          phone: true,
-          isActive: true,
-          canApproveBooking: true,
-          createdAt: true,
-        },
+        select: accountSelect,
       })
+
+      const issued = await issuePasswordEmail({ user, purpose: 'INVITE' })
 
       await writeAudit({
         userId: req.user!.id,
         userRole: req.user!.role,
-        action: 'CUSTOMER_ACCOUNT_CREATED',
-        meta: { customerId: id, userId: user.id, email: user.email },
+        action: 'CUSTOMER_ACCOUNT_INVITED',
+        meta: {
+          customerId: id,
+          userId: user.id,
+          email: user.email,
+          emailSent: issued.sent,
+        },
       })
 
-      res.status(201).json({ data: user })
+      res
+        .status(201)
+        .json({ data: { ...toAccount(user), invitationSent: issued.sent } })
     } catch (error) {
       next(error)
     }
@@ -483,7 +499,6 @@ const accountUpdateSchema = z
       .optional(),
     phone: z.string().trim().max(24).nullable().optional(),
     isActive: z.boolean().optional(),
-    password: z.string().min(7, 'Password minimal 7 karakter').optional(),
     /// Tetap diterima skema supaya permintaan seperti ini bisa ditolak dengan
     /// pesan yang jelas, bukan diam-diam diabaikan. Nilainya tidak pernah
     /// ditulis: hak approve tidak berlaku bagi akun customer.
@@ -499,6 +514,16 @@ customersRouter.patch(
       const id = pathParam(req, 'id')
       const userId = pathParam(req, 'userId')
       if (!id || !userId) throw badRequest('INVALID_ID', 'ID tidak valid')
+
+      // Kata sandi customer tidak pernah ditetapkan dari layar Admin. Ditolak
+      // sebelum validasi lain agar isian lain dalam permintaan yang sama tidak
+      // ikut tersimpan saat Admin salah mengira bisa mengganti kata sandi.
+      if (req.body && typeof req.body === 'object' && 'password' in req.body) {
+        throw badRequest(
+          'PASSWORD_VIA_INVITATION',
+          'Kata sandi customer tidak diubah dari sini. Kirim tautan reset.'
+        )
+      }
 
       const body = parse(accountUpdateSchema, req.body, 'Akun customer')
 
@@ -534,21 +559,18 @@ customersRouter.patch(
             ...(emailChanged ? { email: body.email } : {}),
             ...(body.phone !== undefined ? { phone: body.phone } : {}),
             ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-            ...(body.password ? { passwordHash: await hashPassword(body.password) } : {}),
           },
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-            isActive: true,
-            canApproveBooking: true,
-            createdAt: true,
-          },
+          select: accountSelect,
         })
 
-        // Kata sandi baru atau akun yang dimatikan memutus sesi lama akun ini.
-        if (body.password || body.isActive === false) {
+        // Tautan undangan/reset menunjuk identitas login lama atau akun yang
+        // sudah dimatikan; keduanya tidak boleh tetap bisa dipakai.
+        if (emailChanged || body.isActive === false) {
+          await revokePasswordTokens(userId, tx)
+        }
+
+        // Akun yang dimatikan memutus sesi lama akun ini.
+        if (body.isActive === false) {
           await revokeUserSessions(tx, userId)
         }
 
@@ -573,7 +595,7 @@ customersRouter.patch(
         return result
       })
 
-      res.json({ data: updated })
+      res.json({ data: toAccount(updated) })
     } catch (error) {
       next(error)
     }
