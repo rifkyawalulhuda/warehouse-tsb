@@ -98,6 +98,37 @@ export const loginLimiter = rateLimit({
 })
 
 /**
+ * Permintaan "lupa kata sandi" dibatasi per email, bukan per IP.
+ *
+ * Satu orang yang menekan tombol berulang kali tidak boleh bisa membanjiri
+ * kotak masuk orang lain, dan di produksi semua pengunjung berbagi satu IP
+ * lewat tunnel. Lima permintaan per 15 menit cukup untuk salah ketik.
+ */
+export const forgotPasswordLimiter = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: loginKey,
+  message: tooMany('TOO_MANY_REQUESTS', 'Terlalu banyak permintaan. Coba lagi dalam 15 menit.'),
+})
+
+/**
+ * Penukaran tautan kata sandi dibatasi per IP. Tautannya sendiri panjang dan
+ * acak, jadi ini penjaga banjir percobaan, bukan penebakan token. Permintaan
+ * yang berhasil tidak dihitung supaya pengguna sah tidak terkunci.
+ */
+export const setPasswordLimiter = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `ip:${ipKeyGenerator(req.ip ?? '')}`,
+  message: tooMany('TOO_MANY_REQUESTS', 'Terlalu banyak percobaan. Coba lagi nanti.'),
+})
+
+/**
  * Pembatas untuk aksi akun yang meminta ulang kata sandi (ganti email, ganti
  * kata sandi).
  *

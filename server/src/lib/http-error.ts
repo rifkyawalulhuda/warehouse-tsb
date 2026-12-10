@@ -37,3 +37,6 @@ export const notFound = (message = 'Data tidak ditemukan') =>
 
 export const conflict = (code: string, message: string, details?: unknown) =>
   new HttpError(409, code, message, details)
+
+export const tooManyRequests = (message = 'Terlalu banyak permintaan. Coba lagi nanti.') =>
+  new HttpError(429, 'TOO_MANY_REQUESTS', message)

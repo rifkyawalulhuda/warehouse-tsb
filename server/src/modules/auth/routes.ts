@@ -18,8 +18,11 @@ import { parse } from '../../lib/validate'
 import { invalidCredentials, unauthorized } from '../../lib/http-error'
 import { requireAuth, type RequestUser } from '../../middleware/auth'
 import { loginLimiter } from '../../middleware/rate-limit'
+import { passwordRouter } from './password-routes'
 
 export const authRouter = Router()
+
+authRouter.use('/password', passwordRouter)
 
 const loginSchema = z.object({
   email: z.email('Format email tidak valid').transform((v) => v.trim().toLowerCase()),
