@@ -47,8 +47,11 @@ function load(
   options: { mail?: boolean } = {}
 ) {
   if (options.mail === false) {
-    delete process.env.RESEND_API_KEY
-    delete process.env.MAIL_FROM
+    // Dikosongkan, bukan dihapus: dotenv tidak menimpa variabel yang sudah ada
+    // di process.env, sedangkan variabel yang dihapus akan diisi ulang dari
+    // `.env` pengembang yang mungkin sudah memuat kunci Resend sungguhan.
+    process.env.RESEND_API_KEY = ''
+    process.env.MAIL_FROM = ''
   } else {
     process.env.RESEND_API_KEY = 're_test'
     process.env.MAIL_FROM = 'TSB <no-reply@test.local>'

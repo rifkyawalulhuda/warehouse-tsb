@@ -8,6 +8,7 @@ export type PasswordEmailInput = {
   name: string
   link: string
   appName: string
+  /** URL absolut atau acuan `cid:` untuk logo yang dilampirkan. */
   logoUrl: string | null
   footerCompany?: string | null
   footerLocation?: string | null

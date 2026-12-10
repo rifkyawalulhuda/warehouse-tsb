@@ -74,6 +74,12 @@ tanpa akun email.
 5. Tanpa `RESEND_API_KEY`, setiap email dicetak ke log API sebagai
    `[mail] ke=... subjek=... tautan=...` — salin tautannya untuk menguji alur.
 
+Logo aplikasi disisipkan langsung ke dalam email sebagai lampiran `cid:`
+(lihat `server/src/lib/email-logo.ts`), jadi logo tetap tampil walau
+`PUBLIC_APP_URL` belum menunjuk alamat yang bisa dijangkau penerima. Logo yang
+lebih besar dari 256 KB dikirim lewat URL biasa dan bergantung pada alamat itu.
+Gambar lain di email tidak memakai URL server sama sekali.
+
 Undangan berlaku 7 hari dan tautan lupa kata sandi 1 jam; keduanya sekali
 pakai. Mengirim ulang membatalkan tautan sebelumnya.
 

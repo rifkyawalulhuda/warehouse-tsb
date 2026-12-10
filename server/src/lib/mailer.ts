@@ -1,10 +1,20 @@
 import { env } from '../config/env'
 
+export type MailAttachment = {
+  filename: string
+  /** Isi berkas dalam base64, sesuai permintaan API Resend. */
+  content: string
+  contentType: string
+  /** Dirujuk dari HTML sebagai `cid:<contentId>`. */
+  contentId: string
+}
+
 export type OutgoingMail = {
   to: string
   subject: string
   html: string
   text: string
+  attachments?: MailAttachment[]
 }
 
 export type SentMail = OutgoingMail
@@ -45,6 +55,31 @@ function resendErrorMessage(body: string): string {
   return body
 }
 
+/**
+ * Badan permintaan ke API Resend, dipisah dari `sendMail` supaya bentuknya
+ * (terutama lampiran `content_id`) bisa diuji tanpa memanggil jaringan.
+ */
+export function resendPayload(mail: OutgoingMail) {
+  return {
+    from: env.mail.from,
+    to: [mail.to],
+    subject: mail.subject,
+    html: mail.html,
+    text: mail.text,
+    ...(env.mail.replyTo ? { reply_to: env.mail.replyTo } : {}),
+    ...(mail.attachments?.length
+      ? {
+          attachments: mail.attachments.map((item) => ({
+            filename: item.filename,
+            content: item.content,
+            content_type: item.contentType,
+            content_id: item.contentId,
+          })),
+        }
+      : {}),
+  }
+}
+
 export async function sendMail(mail: OutgoingMail): Promise<void> {
   if (env.nodeEnv === 'test') {
     outbox.push(mail)
@@ -68,14 +103,7 @@ export async function sendMail(mail: OutgoingMail): Promise<void> {
       Authorization: `Bearer ${env.mail.resendApiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      from: env.mail.from,
-      to: [mail.to],
-      subject: mail.subject,
-      html: mail.html,
-      text: mail.text,
-      ...(env.mail.replyTo ? { reply_to: env.mail.replyTo } : {}),
-    }),
+    body: JSON.stringify(resendPayload(mail)),
     signal: AbortSignal.timeout(10_000),
   })
 

@@ -1,4 +1,5 @@
 import { env } from '../config/env'
+import { readInlineLogo } from './email-logo'
 import { buildPasswordEmail } from './email-templates'
 import { sendMail, type OutgoingMail } from './mailer'
 import {
@@ -48,6 +49,9 @@ export async function issuePasswordEmail(
       ? `${publicAppUrl}${logoUrl}`
       : logoUrl
     : null
+  // Lampiran `cid:` diutamakan supaya logo tampil walau alamat publik belum
+  // bisa dijangkau penerima; URL biasa hanya cadangan.
+  const inlineLogo = await readInlineLogo(logoUrl)
 
   const mail = buildPasswordEmail({
     to: input.user.email,
@@ -55,10 +59,11 @@ export async function issuePasswordEmail(
     name: input.user.name,
     link: `${publicAppUrl}/set-password?token=${token}`,
     appName,
-    logoUrl: absoluteLogoUrl,
+    logoUrl: inlineLogo ? inlineLogo.cid : absoluteLogoUrl,
     footerCompany: setting?.footerCompany,
     footerLocation: setting?.footerLocation,
   })
+  if (inlineLogo) mail.attachments = [inlineLogo.attachment]
 
   try {
     await (input.send ?? sendMail)(mail)
