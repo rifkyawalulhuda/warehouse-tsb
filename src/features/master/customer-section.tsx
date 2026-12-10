@@ -1,21 +1,18 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Loader2, PencilLine, Plus, Search, Users } from 'lucide-react'
+import { Loader2, PencilLine, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiErrorMessage } from '@/lib/api/client'
 import {
   createCustomer,
-  createCustomerAccount,
   deleteCustomer,
   fetchCustomer,
   fetchCustomers,
   fetchWarehouses,
   updateCustomer,
-  updateCustomerAccount,
 } from '@/lib/api/endpoints'
-import type { Customer, CustomerAccount } from '@/lib/api/types'
-import { formatDate } from '@/lib/format'
+import type { Customer } from '@/lib/api/types'
 import { useT } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -42,6 +39,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DataTable, DataTableColumnHeader } from '@/components/data-table'
 import { ErrorBlock, LoadingBlock } from '@/components/query-state'
+import { CustomerAccountsPanel } from './customer-accounts'
 
 /**
  * Master Data Customer: perusahaan beserta akun login-nya.
@@ -319,16 +317,7 @@ export function CustomerDialog({
         }
       : emptyProfile()
   )
-  const [accountForm, setAccountForm] = useState({
-    name: '',
-    email: '',
-    phone: '',
-  })
   const [deleteOpen, setDeleteOpen] = useState(false)
-  // `undefined` = dialog akun tertutup; objek = akun yang sedang diubah.
-  const [editingAccount, setEditingAccount] = useState<
-    CustomerAccount | undefined
-  >(undefined)
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['master', 'customers'] })
@@ -371,31 +360,6 @@ export function CustomerDialog({
     onError: (error) => toast.error(apiErrorMessage(error)),
   })
 
-  const addAccount = useMutation({
-    mutationFn: () =>
-      createCustomerAccount(customer!.id, {
-        name: accountForm.name.trim(),
-        email: accountForm.email.trim(),
-        ...(accountForm.phone.trim() ? { phone: accountForm.phone.trim() } : {}),
-      }),
-    onSuccess: () => {
-      toast.success(t('master.customers.accountCreated'))
-      setAccountForm({ name: '', email: '', phone: '' })
-      refresh()
-    },
-    onError: (error) => toast.error(apiErrorMessage(error)),
-  })
-
-  const toggleAccount = useMutation({
-    mutationFn: ({ userId, isActive }: { userId: string; isActive: boolean }) =>
-      updateCustomerAccount(customer!.id, userId, { isActive }),
-    onSuccess: () => {
-      toast.success(t('master.customers.accountUpdated'))
-      refresh()
-    },
-    onError: (error) => toast.error(apiErrorMessage(error)),
-  })
-
   const removeCustomer = useMutation({
     mutationFn: () => deleteCustomer(customer!.id),
     onSuccess: () => {
@@ -408,81 +372,6 @@ export function CustomerDialog({
   })
 
   const valid = form.name.trim().length >= 2
-  const accountValid =
-    accountForm.name.trim().length >= 2 &&
-    /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(accountForm.email.trim())
-
-  const accountColumns: ColumnDef<CustomerAccount>[] = [
-    {
-      accessorKey: 'name',
-      meta: { label: t('master.field.name'), cellClassName: 'text-sm font-medium' },
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('master.field.name')} />
-      ),
-    },
-    {
-      accessorKey: 'email',
-      meta: { label: t('master.field.email'), cellClassName: 'text-sm text-muted-foreground' },
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('master.field.email')} />
-      ),
-      cell: ({ row }) => (
-        <>
-          {row.original.email}
-          <span className='block text-xs'>
-            Dibuat {formatDate(row.original.createdAt)}
-          </span>
-        </>
-      ),
-    },
-    {
-      id: 'active',
-      accessorFn: (account) => account.isActive,
-      enableGlobalFilter: false,
-      meta: {
-        label: t('master.field.active'),
-        headerClassName: 'text-end',
-        cellClassName: 'text-end',
-      },
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('master.field.active')} />
-      ),
-      cell: ({ row }) => (
-        <Switch
-          checked={row.original.isActive}
-          disabled={toggleAccount.isPending}
-          onCheckedChange={(checked) =>
-            toggleAccount.mutate({
-              userId: row.original.id,
-              isActive: checked,
-            })
-          }
-        />
-      ),
-    },
-    {
-      id: 'actions',
-      enableSorting: false,
-      enableHiding: false,
-      meta: {
-        label: t('master.field.action'),
-        headerClassName: 'text-end',
-        cellClassName: 'text-end',
-      },
-      header: () => <span>{t('master.field.action')}</span>,
-      cell: ({ row }) => (
-        <Button
-          size='sm'
-          variant='outline'
-          onClick={() => setEditingAccount(row.original)}
-        >
-          <PencilLine />
-          {t('master.edit')}
-        </Button>
-      ),
-    },
-  ]
-
   return (
     <Dialog open onOpenChange={(open) => !open && onDone()}>
       <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-2xl'>
@@ -702,72 +591,21 @@ export function CustomerDialog({
           </fieldset>
         </div>
 
-        {!creating && (
-          <div className='space-y-3 border-t pt-4'>
-            <div className='flex items-center gap-2'>
-              <Users className='size-4 text-muted-foreground' />
-              <p className='text-sm font-medium'>{t('master.customers.loginAccounts')}</p>
-            </div>
-
-            {detail.isPending ? (
-              <LoadingBlock label={t('master.users.loadingAccounts')} />
-            ) : detail.isError ? (
-              <ErrorBlock
-                error={detail.error}
-                onRetry={() => void detail.refetch()}
-              />
-            ) : (detail.data?.users.length ?? 0) === 0 ? (
-              <p className='text-sm text-muted-foreground'>
-                {t('master.customers.accountsEmpty')}
-              </p>
-            ) : (
-              <DataTable
-                columns={accountColumns}
-                data={detail.data!.users}
-                getRowId={(account) => account.id}
-                pageSize={5}
-              />
-            )}
-
-            <div className='grid gap-2 rounded-md border p-3 sm:grid-cols-[1fr_1fr_1fr_auto]'>
-              <Input
-                placeholder={t('master.customers.staffName')}
-                value={accountForm.name}
-                onChange={(event) =>
-                  setAccountForm({ ...accountForm, name: event.target.value })
-                }
-              />
-              <Input
-                type='email'
-                placeholder={t('master.customers.emailLoginPlaceholder')}
-                value={accountForm.email}
-                onChange={(event) =>
-                  setAccountForm({ ...accountForm, email: event.target.value })
-                }
-              />
-              <Input
-                type='tel'
-                placeholder={t('master.phoneLabel')}
-                value={accountForm.phone}
-                onChange={(event) =>
-                  setAccountForm({ ...accountForm, phone: event.target.value })
-                }
-              />
-              <Button
-                size='sm'
-                disabled={!accountValid || addAccount.isPending}
-                onClick={() => addAccount.mutate()}
-              >
-                {addAccount.isPending ? (
-                  <Loader2 className='animate-spin' />
-                ) : (
-                  <Plus />
-                )}
-                {t('master.add')}
-              </Button>
-            </div>
-          </div>
-        )}
+        {!creating &&
+          (detail.isPending ? (
+            <LoadingBlock label={t('master.users.loadingAccounts')} />
+          ) : detail.isError ? (
+            <ErrorBlock
+              error={detail.error}
+              onRetry={() => void detail.refetch()}
+            />
+          ) : (
+            <CustomerAccountsPanel
+              customerId={customer!.id}
+              accounts={detail.data?.users ?? []}
+              onChanged={refresh}
+            />
+          ))}
 
         <DialogFooter className='gap-2 sm:justify-between'>
           {!creating ? (
@@ -796,17 +634,6 @@ export function CustomerDialog({
         </DialogFooter>
       </DialogContent>
 
-      {editingAccount && customer && (
-        <EditCustomerAccountDialog
-          key={editingAccount.id}
-          customerId={customer.id}
-          account={editingAccount}
-          onOpenChange={(open) => {
-            if (!open) setEditingAccount(undefined)
-          }}
-          onSaved={refresh}
-        />
-      )}
 
       <ConfirmDialog
         open={deleteOpen}
@@ -820,134 +647,6 @@ export function CustomerDialog({
         isLoading={removeCustomer.isPending}
         handleConfirm={() => removeCustomer.mutate()}
       />
-    </Dialog>
-  )
-}
-
-/**
- * Edit satu akun login customer: nama, email, No. HP, dan status aktif.
- *
- * Bukan `EditUserDialog` milik halaman Pengguna: akun customer diubah lewat
- * rute `/customers/:id/users/:userId` supaya perubahan selalu terikat ke
- * perusahaannya, dan peran tidak pernah ditawarkan — peran customer tetap.
- *
- * Kata sandi tidak diubah dari sini: akun customer mengaturnya sendiri lewat
- * tautan undangan atau lupa kata sandi, sehingga Admin tidak pernah memegang
- * kata sandi orang lain.
- */
-function EditCustomerAccountDialog({
-  customerId,
-  account,
-  onOpenChange,
-  onSaved,
-}: {
-  customerId: string
-  account: CustomerAccount
-  onOpenChange: (open: boolean) => void
-  onSaved: () => void
-}) {
-  const t = useT()
-  const [form, setForm] = useState({
-    name: account.name,
-    email: account.email,
-    phone: account.phone ?? '',
-    isActive: account.isActive,
-  })
-
-  const save = useMutation({
-    mutationFn: () =>
-      updateCustomerAccount(customerId, account.id, {
-        name: form.name.trim(),
-        email: form.email.trim(),
-        phone: form.phone.trim() || null,
-        isActive: form.isActive,
-      }),
-    onSuccess: () => {
-      toast.success(t('master.customers.accountSaved'))
-      onSaved()
-      onOpenChange(false)
-    },
-    onError: (error) => toast.error(apiErrorMessage(error)),
-  })
-
-  const valid =
-    form.name.trim().length >= 2 &&
-    /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())
-
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className='sm:max-w-md'>
-        <DialogHeader>
-          <DialogTitle>{t('master.editAccountTitle')}</DialogTitle>
-          <DialogDescription>
-            {t('master.editAccountDesc', { email: account.email })}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className='grid gap-3'>
-          <div className='space-y-1'>
-            <Label htmlFor='acc-name'>{t('master.nameLabel')}</Label>
-            <Input
-              id='acc-name'
-              value={form.name}
-              onChange={(event) =>
-                setForm({ ...form, name: event.target.value })
-              }
-            />
-          </div>
-          <div className='space-y-1'>
-            <Label htmlFor='acc-email'>{t('master.loginEmailLabel')}</Label>
-            <Input
-              id='acc-email'
-              type='email'
-              value={form.email}
-              onChange={(event) =>
-                setForm({ ...form, email: event.target.value })
-              }
-            />
-            <p className='text-xs text-muted-foreground'>
-              {t('master.loginEmailHint')}
-            </p>
-          </div>
-          <div className='space-y-1'>
-            <Label htmlFor='acc-phone'>{t('master.phoneLabel')}</Label>
-            <Input
-              id='acc-phone'
-              value={form.phone}
-              onChange={(event) =>
-                setForm({ ...form, phone: event.target.value })
-              }
-            />
-          </div>
-          <div className='flex items-center justify-between rounded-md border p-3'>
-            <div>
-              <p className='text-sm font-medium'>{t('master.field.active')}</p>
-              <p className='text-xs text-muted-foreground'>
-                {t('master.accountInactiveHint')}
-              </p>
-            </div>
-            <Switch
-              checked={form.isActive}
-              onCheckedChange={(checked) =>
-                setForm({ ...form, isActive: checked })
-              }
-            />
-          </div>
-        </div>
-
-        <DialogFooter>
-          <Button variant='outline' onClick={() => onOpenChange(false)}>
-            {t('master.cancel')}
-          </Button>
-          <Button
-            disabled={!valid || save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {save.isPending && <Loader2 className='animate-spin' />}
-            {t('master.save')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
     </Dialog>
   )
 }

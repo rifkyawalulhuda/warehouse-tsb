@@ -211,6 +211,7 @@ export const master = {
   'master.trucks.deleted': 'Truck type deleted',
   'master.trucks.blocks': '{count} blocks',
   'master.edit': 'Edit',
+  'master.editAccount': 'Edit account',
   'master.autoBooking': 'Auto booking',
   'master.customers.taxIdLabel': 'Tax ID',
   'master.save': 'Save',
@@ -250,6 +251,9 @@ export const master = {
   'master.customers.warehouseSelected':
     'Restricted to the {count} selected warehouses.',
   'master.customers.loginAccounts': 'Login accounts',
+  'master.customers.createdAt': 'Created {date}',
+  'master.customers.editAccountDescription':
+    'Account name, email, and status. The password is set by the account owner through a link sent to their email.',
   'master.customers.accountsEmpty':
     'No account yet. Customers cannot sign in before an account is created.',
   'master.customers.emailLoginPlaceholder': 'email@company.co.id',
@@ -335,7 +339,7 @@ export const master = {
   'master.warehouses.noMatch': 'No warehouses match the search.',
   'master.customers.loading': 'Loading customers…',
   'master.customers.accountUpdated': 'Account status updated',
-  'master.customers.accountSaved': 'Customer account saved',
+  'master.customers.accountSaved': 'Account updated',
   'master.users.roleAll': 'Any',
   'master.field.area': 'Area name',
   'master.field.code': 'Code',

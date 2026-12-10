@@ -211,6 +211,7 @@ export const master = {
   'master.trucks.deleted': 'Jenis truk dihapus',
   'master.trucks.blocks': '{count} blok',
   'master.edit': 'Ubah',
+  'master.editAccount': 'Ubah akun',
   'master.autoBooking': 'Booking otomatis',
   'master.customers.taxIdLabel': 'NPWP',
   'master.save': 'Simpan',
@@ -251,6 +252,9 @@ export const master = {
   'master.customers.warehouseSelected':
     'Dibatasi ke {count} gudang yang dipilih.',
   'master.customers.loginAccounts': 'Akun login',
+  'master.customers.createdAt': 'Dibuat {date}',
+  'master.customers.editAccountDescription':
+    'Nama, email, dan status akun. Kata sandi diatur pemilik akun lewat tautan yang dikirim ke email.',
   'master.customers.accountsEmpty':
     'Belum ada akun. Customer tidak bisa login sebelum akun dibuat.',
   'master.customers.emailLoginPlaceholder': 'email@perusahaan.co.id',
@@ -338,7 +342,7 @@ export const master = {
   'master.warehouses.noMatch': 'Tidak ada gudang yang cocok dengan pencarian.',
   'master.customers.loading': 'Memuat customer...',
   'master.customers.accountUpdated': 'Status akun diperbarui',
-  'master.customers.accountSaved': 'Akun customer disimpan',
+  'master.customers.accountSaved': 'Akun diperbarui',
   'master.users.roleAll': 'Otomatis',
   'master.field.area': 'Nama area',
   'master.field.code': 'Kode',
