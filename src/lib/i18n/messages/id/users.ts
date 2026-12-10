@@ -39,7 +39,6 @@ export const users = {
   'users.label.newPassword': 'Password baru (opsional)',
   'users.passwordPlaceholder': 'Minimal 8 karakter, huruf besar, angka, simbol',
   'users.passwordKeepPlaceholder': 'Kosongkan bila tidak diganti',
-  'users.passwordTooShort': 'Minimal 7 karakter.',
   'users.created': 'Akun {email} dibuat',
 
   'users.editTitle': 'Ubah pengguna',

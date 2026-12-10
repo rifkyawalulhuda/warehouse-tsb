@@ -6,13 +6,14 @@ import { apiErrorMessage } from '@/lib/api/client'
 import { updateAccountPassword } from '@/lib/api/endpoints'
 import { useT } from '@/lib/i18n'
 import { PasswordInput } from '@/components/password-input'
+import { PasswordRequirements } from '@/components/password-requirements'
 import { Label } from '@/components/ui/label'
 import { SectionPanel } from '@/features/settings/section-panel'
 import { passwordProblem, type PasswordProblem } from './form'
 
 const PROBLEM_KEY = {
   currentMissing: 'account.password.currentMissing',
-  short: 'account.password.weak',
+  weak: 'account.password.weak',
   same: 'account.password.same',
   mismatch: 'account.password.mismatch',
 } as const
@@ -102,6 +103,7 @@ export function PasswordSection() {
               onChange={(event) => setNext(event.target.value)}
               aria-invalid={problem !== null || undefined}
             />
+            <PasswordRequirements value={next} />
           </div>
           <div className='space-y-1.5'>
             <Label htmlFor='account-password-repeat'>

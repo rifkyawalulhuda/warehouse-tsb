@@ -73,33 +73,50 @@ describe('emailProblem', () => {
 })
 
 describe('passwordProblem', () => {
-  it('menerima kata sandi baru yang cukup panjang dan berbeda', () => {
+  it('menerima kata sandi baru yang kuat dan berbeda', () => {
     expect(
-      passwordProblem({ current: 'lama123', next: 'baru12345', repeat: 'baru12345' })
+      passwordProblem({
+        current: 'lama',
+        next: 'Baru12345!',
+        repeat: 'Baru12345!',
+      })
     ).toBeNull()
   })
 
   it('menolak bila kata sandi sekarang kosong', () => {
     expect(
-      passwordProblem({ current: '', next: 'baru12345', repeat: 'baru12345' })
+      passwordProblem({ current: '', next: 'Baru12345!', repeat: 'Baru12345!' })
     ).toBe('currentMissing')
   })
 
-  it('menolak kata sandi baru di bawah 7 karakter', () => {
+  it('menolak kata sandi yang belum memenuhi semua syarat', () => {
+    // Cukup panjang saja tidak cukup: server menuntut huruf besar, angka,
+    // dan simbol, jadi umpan balik di form harus memakai aturan yang sama.
     expect(
-      passwordProblem({ current: 'lama123', next: 'baru12', repeat: 'baru12' })
-    ).toBe('short')
+      passwordProblem({ current: 'lama', next: 'Rahasia123', repeat: 'Rahasia123' })
+    ).toBe('weak')
+    expect(
+      passwordProblem({ current: 'lama', next: 'rahasiaku', repeat: 'rahasiaku' })
+    ).toBe('weak')
   })
 
   it('menolak kata sandi baru yang sama dengan yang sekarang', () => {
     expect(
-      passwordProblem({ current: 'lama123', next: 'lama123', repeat: 'lama123' })
+      passwordProblem({
+        current: 'Lama12345!',
+        next: 'Lama12345!',
+        repeat: 'Lama12345!',
+      })
     ).toBe('same')
   })
 
   it('menolak ulangan yang tidak sama', () => {
     expect(
-      passwordProblem({ current: 'lama123', next: 'baru12345', repeat: 'baru12346' })
+      passwordProblem({
+        current: 'lama',
+        next: 'Baru12345!',
+        repeat: 'Baru12346!',
+      })
     ).toBe('mismatch')
   })
 })

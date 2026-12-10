@@ -168,11 +168,11 @@ describe('Pengaturan Akun', () => {
     )
     await userEvent.type(
       screen.getByLabelText('Kata sandi baru', { exact: true }),
-      'sandibaru123'
+      'Sandibaru123!'
     )
     await userEvent.type(
       screen.getByLabelText('Ulangi kata sandi baru', { exact: true }),
-      'sandibaru124'
+      'Sandibaru124!'
     )
 
     const save = await saveButtonOf(screen, 'Kata sandi')

@@ -7,7 +7,7 @@
  * yang sedang aktif dan tidak ikut berubah saat kamus bertambah.
  */
 
-export const PASSWORD_MIN_LENGTH = 7
+import { isStrongPassword } from '@/lib/password'
 
 /**
  * Cukup ketat untuk menangkap salah ketik yang jelas (tanpa @, tanpa domain,
@@ -36,7 +36,7 @@ export function emailProblem(
 
 export type PasswordProblem =
   | 'currentMissing'
-  | 'short'
+  | 'weak'
   | 'same'
   | 'mismatch'
 
@@ -46,7 +46,7 @@ export function passwordProblem(values: {
   repeat: string
 }): PasswordProblem | null {
   if (!values.current) return 'currentMissing'
-  if (values.next.length < PASSWORD_MIN_LENGTH) return 'short'
+  if (!isStrongPassword(values.next)) return 'weak'
   if (values.next === values.current) return 'same'
   if (values.next !== values.repeat) return 'mismatch'
   return null

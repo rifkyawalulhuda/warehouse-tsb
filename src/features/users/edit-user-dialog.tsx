@@ -7,6 +7,7 @@ import { updateUser } from '@/lib/api/endpoints'
 import type { ManagedUser, Role } from '@/lib/api/types'
 import { roleLabels } from '@/lib/format'
 import { useT } from '@/lib/i18n'
+import { isStrongPassword } from '@/lib/password'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -18,6 +19,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { PasswordInput } from '@/components/password-input'
+import { PasswordRequirements } from '@/components/password-requirements'
 import {
   Select,
   SelectContent,
@@ -114,7 +117,7 @@ export function EditUserDialog({
   const valid =
     form.name.trim().length >= 2 &&
     EMAIL_PATTERN.test(form.email.trim()) &&
-    (form.password.length === 0 || form.password.length >= 7)
+    (form.password.length === 0 || isStrongPassword(form.password))
 
   const submit = () => {
     const payload: Parameters<typeof updateUser>[1] = {}
@@ -212,9 +215,8 @@ export function EditUserDialog({
           </div>
           <div className='space-y-1'>
             <Label htmlFor='edit-password'>{t('users.label.newPassword')}</Label>
-            <Input
+            <PasswordInput
               id='edit-password'
-              type='password'
               autoComplete='new-password'
               value={form.password}
               onChange={(event) =>
@@ -222,10 +224,8 @@ export function EditUserDialog({
               }
               placeholder={t('users.passwordKeepPlaceholder')}
             />
-            {form.password.length > 0 && form.password.length < 7 && (
-              <p className='text-xs text-destructive'>
-                {t('users.passwordTooShort')}
-              </p>
+            {form.password.length > 0 && (
+              <PasswordRequirements value={form.password} />
             )}
           </div>
           {withStatus && (

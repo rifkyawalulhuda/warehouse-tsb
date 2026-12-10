@@ -7,6 +7,7 @@ import { createUser } from '@/lib/api/endpoints'
 import type { ManagedUser, Role } from '@/lib/api/types'
 import { roleLabels } from '@/lib/format'
 import { useT } from '@/lib/i18n'
+import { isStrongPassword } from '@/lib/password'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -18,6 +19,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { PasswordInput } from '@/components/password-input'
+import { PasswordRequirements } from '@/components/password-requirements'
 import {
   Select,
   SelectContent,
@@ -77,7 +80,7 @@ export function CreateUserDialog({
   const valid =
     form.name.trim().length >= 2 &&
     /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim()) &&
-    form.password.length >= 7
+    isStrongPassword(form.password)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -143,15 +146,16 @@ export function CreateUserDialog({
           </div>
           <div className='space-y-1'>
             <Label htmlFor='new-password'>{t('users.label.initialPassword')}</Label>
-            <Input
+            <PasswordInput
               id='new-password'
-              type='password'
+              autoComplete='new-password'
               value={form.password}
               onChange={(event) =>
                 setForm({ ...form, password: event.target.value })
               }
               placeholder={t('users.passwordPlaceholder')}
             />
+            <PasswordRequirements value={form.password} />
           </div>
         </div>
 
