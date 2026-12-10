@@ -32,6 +32,39 @@ describe('manajemen pengguna', () => {
     expect(response.body.error.message).toBe('Email atau password salah')
   })
 
+  it('menolak kata sandi staf yang lemah', async () => {
+    await seedBase(prisma)
+    const adminCookie = await loginCookie(app, 'admin@test.local')
+    const response = await request(app)
+      .post('/api/users')
+      .set('Cookie', adminCookie)
+      .send({
+        name: 'Checker Lemah',
+        email: 'lemah@test.local',
+        role: 'CHECKER',
+        password: 'rahasiaku',
+      })
+    expect(response.status).toBe(400)
+    expect(response.body.error.code).toBe('VALIDATION_ERROR')
+    expect(JSON.stringify(response.body)).toContain('huruf besar')
+  })
+
+  it('menolak kata sandi lebih dari 72 byte', async () => {
+    await seedBase(prisma)
+    const adminCookie = await loginCookie(app, 'admin@test.local')
+    const response = await request(app)
+      .post('/api/users')
+      .set('Cookie', adminCookie)
+      .send({
+        name: 'Checker Panjang',
+        email: 'panjang@test.local',
+        role: 'CHECKER',
+        password: 'Aa1!' + '😀'.repeat(20),
+      })
+    expect(response.status).toBe(400)
+    expect(JSON.stringify(response.body)).toContain('72 byte')
+  })
+
   it('menolak admin menonaktifkan akunnya sendiri', async () => {
     const { admin } = await seedBase(prisma)
     const cookie = await loginCookie(app, admin.email)
@@ -161,12 +194,12 @@ describe('manajemen pengguna', () => {
     const response = await request(app)
       .patch(`/api/users/${checker.id}`)
       .set('Cookie', cookie)
-      .send({ password: 'passwordbaru' })
+      .send({ password: 'StafBaru123!' })
     expect(response.status).toBe(200)
 
     const login = await request(app)
       .post('/api/auth/login')
-      .send({ email: checker.email, password: 'passwordbaru' })
+      .send({ email: checker.email, password: 'StafBaru123!' })
     expect(login.status).toBe(200)
   })
 

@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto'
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 import timezone from 'dayjs/plugin/timezone'
+import { isStrongPassword } from '../src/lib/password'
 
 dayjs.extend(utc)
 dayjs.extend(timezone)
@@ -37,16 +38,18 @@ let hash = ''
 function resolveSeedPassword(): { password: string; generated: boolean } {
   const fromEnv = process.env[SEED_PASSWORD_ENV]?.trim()
   if (fromEnv) {
-    if (fromEnv.length < MIN_SEED_PASSWORD_LENGTH) {
+    if (fromEnv.length < MIN_SEED_PASSWORD_LENGTH || !isStrongPassword(fromEnv)) {
       throw new Error(
-        `${SEED_PASSWORD_ENV} minimal ${MIN_SEED_PASSWORD_LENGTH} karakter. ` +
+        `${SEED_PASSWORD_ENV} minimal ${MIN_SEED_PASSWORD_LENGTH} karakter dan harus ` +
+          'memuat huruf kecil, huruf besar, angka, serta simbol. ' +
           'Kosongkan variabel ini agar seed membuat password acak.'
       )
     }
     return { password: fromEnv, generated: false }
   }
-  // 12 byte acak -> 16 karakter base64url.
-  return { password: randomBytes(12).toString('base64url'), generated: true }
+  // 12 byte acak -> 16 karakter base64url, ditambah jaminan huruf besar,
+  // huruf kecil, angka, dan simbol agar selalu lolos kebijakan yang sama.
+  return { password: `${randomBytes(12).toString('base64url')}!Aa1`, generated: true }
 }
 
 function instant(dateISO: string, minute: number): Date {

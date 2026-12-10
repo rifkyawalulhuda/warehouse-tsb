@@ -2,7 +2,7 @@ import type { Express } from 'express'
 import request from 'supertest'
 import bcrypt from 'bcryptjs'
 import type { PrismaClient, ActivityType, Role } from '@prisma/client'
-export const TEST_PASSWORD = 'Rahasia123'
+export const TEST_PASSWORD = 'Rahasia123!'
 
 let cachedHash: string | null = null
 

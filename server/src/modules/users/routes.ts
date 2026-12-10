@@ -8,6 +8,7 @@ import { revokeUserSessions } from '../auth/sessions'
 import { badRequest, conflict, notFound } from '../../lib/http-error'
 import { pathParam } from '../../lib/params'
 import { writeAudit } from '../../lib/audit'
+import { strongPasswordSchema } from '../../lib/password'
 import type { Role } from '@prisma/client'
 
 export const usersRouter = Router()
@@ -61,7 +62,7 @@ const createSchema = z.object({
     .transform((v) => v.trim().toLowerCase()),
   phone: z.string().trim().max(24).optional(),
   role: roleSchema,
-  password: z.string().min(7, 'Password minimal 7 karakter'),
+  password: strongPasswordSchema,
 })
 
 const customerViaMasterMessage =
@@ -127,7 +128,7 @@ const updateSchema = z
     /// Customer; tanpa penolakan ini akun bisa jadi CUSTOMER tanpa perusahaan.
     role: z.enum(['ADMIN', 'GATE_OFFICER', 'CHECKER']).optional(),
     isActive: z.boolean().optional(),
-    password: z.string().min(7, 'Password minimal 7 karakter').optional(),
+    password: strongPasswordSchema.optional(),
     /// Hak approve untuk non-ADMIN. Role ADMIN selalu berhak tanpa flag ini.
     canApproveBooking: z.boolean().optional(),
   })

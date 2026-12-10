@@ -3,7 +3,7 @@ import request from 'supertest'
 import type { Express } from 'express'
 import { createApp } from '../src/app'
 import { prisma } from '../src/lib/prisma'
-import { TEST_PASSWORD, loginCookie, resetDatabase, seedBase } from './helpers'
+import { TEST_PASSWORD, loginCookie, passwordHash, resetDatabase, seedBase } from './helpers'
 
 /**
  * Alur transaksi lengkap dari satu sisi ke sisi lain: Admin menyiapkan gudang,
@@ -25,8 +25,7 @@ const app: Express = createApp()
 const TODAY = '2026-11-28'
 const TOMORROW = '2026-11-29'
 const DAY_AFTER = '2026-11-30'
-const CUSTOMER_PASSWORD = 'RahasiaE2E2026'
-const NEW_PASSWORD = 'SI_SECRET_PASSWORD_7G4LM2PQ'
+const NEW_PASSWORD = 'Si_Secret_Pass_7G4LM2PQ'
 /** Kode yang tidak pernah dibuat — dipakai menguji jalur 404. */
 const UNKNOWN_CODE = 'E2E-20261128-999'
 
@@ -220,10 +219,17 @@ describe('1. Admin menyiapkan gudang', () => {
       .send({
         name: 'Budi E2E',
         email: 'budi@e2e.local',
-        password: CUSTOMER_PASSWORD,
       })
     expectStatus(user, 201)
     expect(user.body.data.email).toBe('budi@e2e.local')
+
+    // Akun customer kini lahir tanpa kata sandi (aktivasi lewat undangan).
+    // Alur ini menguji transaksi, bukan undangan, jadi kata sandinya
+    // disiapkan langsung seperti akun yang sudah diaktivasi.
+    await prisma.user.update({
+      where: { id: user.body.data.id },
+      data: { passwordHash: await passwordHash() },
+    })
 
     const detail = await request(app)
       .get(`/api/customers/${customerId}`)
@@ -240,7 +246,7 @@ describe('1. Admin menyiapkan gudang', () => {
         name: 'Checker Malam',
         email: 'checker2@e2e.local',
         role: 'CHECKER',
-        password: CUSTOMER_PASSWORD,
+        password: TEST_PASSWORD,
       })
     expectStatus(created, 201)
     expect(created.body.data.role).toBe('CHECKER')
@@ -262,7 +268,7 @@ describe('2. Customer memesan', () => {
   beforeAll(async () => {
     const login = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'budi@e2e.local', password: CUSTOMER_PASSWORD })
+      .send({ email: 'budi@e2e.local', password: TEST_PASSWORD })
     expectStatus(login, 200)
     const cookies = login.headers['set-cookie'] as unknown as string[]
     customerCookie = cookies.map((c) => c.split(';')[0]).join('; ')

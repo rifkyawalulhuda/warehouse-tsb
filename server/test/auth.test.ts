@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import request from 'supertest'
 import { createApp } from '../src/app'
 import { prisma } from '../src/lib/prisma'
-import { loginCookie, resetDatabase, seedBase } from './helpers'
+import { TEST_PASSWORD, loginCookie, resetDatabase, seedBase } from './helpers'
 
 const app = createApp()
 
@@ -29,7 +29,7 @@ function refreshCookie(response: request.Response): string {
 async function login(email: string) {
   const response = await request(app)
     .post('/api/auth/login')
-    .send({ email, password: 'Rahasia123' })
+        .send({ email, password: TEST_PASSWORD })
   expect(response.status).toBe(200)
   return refreshCookie(response)
 }
@@ -61,7 +61,7 @@ describe('sesi login', () => {
     const change = await request(app)
       .patch(`/api/users/${seed.gate.id}`)
       .set('Cookie', admin)
-      .send({ password: 'SandiBaru123' })
+      .send({ password: 'SandiBaru123!' })
     expect(change.status).toBe(200)
 
     const refresh = await request(app).post('/api/auth/refresh').set('Cookie', cookie)

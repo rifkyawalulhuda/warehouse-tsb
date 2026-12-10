@@ -35,7 +35,7 @@ describe('accountLimiter', () => {
       request(app)
         .patch('/api/account/password')
         .set('Cookie', cookie)
-        .send({ currentPassword: WRONG_PASSWORD, newPassword: 'kata-sandi-baru-123' })
+        .send({ currentPassword: WRONG_PASSWORD, newPassword: 'Kata-sandi-baru-123' })
 
     for (let index = 0; index < 10; index += 1) {
       // Salah kata sandi dijawab 400 INVALID_PASSWORD, bukan 401: klien

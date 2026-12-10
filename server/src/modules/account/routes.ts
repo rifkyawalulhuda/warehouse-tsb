@@ -12,6 +12,8 @@ import {
 } from '../../lib/auth'
 import { badRequest, conflict } from '../../lib/http-error'
 import { writeAudit } from '../../lib/audit'
+import { strongPasswordSchema } from '../../lib/password'
+import { revokePasswordTokens } from '../../lib/password-tokens'
 import { revokeOtherSessions } from '../auth/sessions'
 import { removeUploadedFile, uploadedFileName } from '../settings/uploads'
 import { layoutsRouter } from './layouts'
@@ -227,11 +229,16 @@ accountRouter.patch('/email', accountLimiter, async (req, res, next) => {
     })
     if (taken) throw conflict('EMAIL_TAKEN', 'Email ini sudah dipakai akun lain')
 
-    await prisma.user.update({ where: { id: userId }, data: { email: body.email } })
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { email: body.email } })
+      // Tautan reset mengikat identitas login; setelah email berganti, tautan
+      // yang masih beredar tidak boleh bisa mengatur kata sandi email baru.
+      await revokePasswordTokens(userId, tx)
 
-    // Sesi lain dicabut: identitas masuk berubah, jadi perangkat yang mungkin
-    // sudah tidak dipegang pemiliknya tidak boleh tetap punya akses.
-    await revokeOtherSessions(prisma, userId, currentSessionId(req))
+      // Sesi lain dicabut: identitas masuk berubah, jadi perangkat yang mungkin
+      // sudah tidak dipegang pemiliknya tidak boleh tetap punya akses.
+      await revokeOtherSessions(tx, userId, currentSessionId(req))
+    })
 
     await writeAudit({
       userId,
@@ -248,12 +255,7 @@ accountRouter.patch('/email', accountLimiter, async (req, res, next) => {
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, 'Masukkan kata sandi saat ini'),
-  newPassword: z
-    .string()
-    .min(7, 'Kata sandi baru minimal 7 karakter')
-    // bcrypt hanya memakai 72 bita pertama; menolak yang lebih panjang lebih
-    // jujur daripada menerima lalu memotongnya diam-diam.
-    .max(72, 'Kata sandi maksimal 72 karakter'),
+  newPassword: strongPasswordSchema,
 })
 
 accountRouter.patch('/password', accountLimiter, async (req, res, next) => {
@@ -275,12 +277,16 @@ accountRouter.patch('/password', accountLimiter, async (req, res, next) => {
       throw badRequest('PASSWORD_UNCHANGED', 'Kata sandi baru sama dengan yang sekarang')
     }
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: { passwordHash: await hashPassword(body.newPassword) },
-    })
+    const revoked = await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash: await hashPassword(body.newPassword) },
+      })
+      // Tautan reset yang beredar tidak boleh mengalahkan kata sandi baru.
+      await revokePasswordTokens(userId, tx)
 
-    const revoked = await revokeOtherSessions(prisma, userId, currentSessionId(req))
+      return revokeOtherSessions(tx, userId, currentSessionId(req))
+    })
 
     await writeAudit({
       userId,

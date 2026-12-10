@@ -6,6 +6,7 @@ import request from 'supertest'
 import { PrismaClient } from '@prisma/client'
 import { createApp } from '../src/app'
 import { UPLOAD_PATH, uploadsDir } from '../src/modules/settings/uploads'
+import { createPasswordToken } from '../src/lib/password-tokens'
 import { loginCookie, resetDatabase, seedBase, TEST_PASSWORD } from './helpers'
 
 const prisma = new PrismaClient()
@@ -160,7 +161,7 @@ describe('ganti email', () => {
 })
 
 describe('ganti kata sandi', () => {
-  const NEW_PASSWORD = 'kata-sandi-baru-9'
+  const NEW_PASSWORD = 'Kata-sandi-baru-9'
 
   it('menolak kata sandi sekarang yang salah', async () => {
     const cookie = await loginCookie(app, 'admin@test.local')
@@ -195,6 +196,21 @@ describe('ganti kata sandi', () => {
       .send({ currentPassword: TEST_PASSWORD, newPassword: 'pendek' })
 
     expect(response.status).toBe(400)
+  })
+
+  it('mengganti kata sandi membatalkan tautan reset yang beredar', async () => {
+    const cookie = await loginCookie(app, 'admin@test.local')
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: 'admin@test.local' } })
+    const { token } = await createPasswordToken(user.id, 'RESET')
+
+    const change = await request(app)
+      .patch('/api/account/password')
+      .set('Cookie', cookie)
+      .send({ currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD })
+    expect(change.status).toBe(200)
+
+    const check = await request(app).get('/api/auth/password/token').query({ token })
+    expect(check.body.data.valid).toBe(false)
   })
 
   it('mengganti kata sandi, mengeluarkan perangkat lain, dan tetap mengizinkan sesi ini', async () => {
