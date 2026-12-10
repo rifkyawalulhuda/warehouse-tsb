@@ -39,7 +39,7 @@ export const users: Record<Extract<MessageKey, `users.${string}`>, string> = {
   'users.label.role': 'Role',
   'users.label.initialPassword': 'Initial password',
   'users.label.newPassword': 'New password (optional)',
-  'users.passwordPlaceholder': 'At least 7 characters',
+  'users.passwordPlaceholder': 'At least 8 characters, uppercase, digit, symbol',
   'users.passwordKeepPlaceholder': 'Leave blank to keep the current one',
   'users.passwordTooShort': 'At least 7 characters.',
   'users.created': 'Account {email} created',

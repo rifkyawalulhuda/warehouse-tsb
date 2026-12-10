@@ -12,7 +12,7 @@ import { passwordProblem, type PasswordProblem } from './form'
 
 const PROBLEM_KEY = {
   currentMissing: 'account.password.currentMissing',
-  short: 'account.password.tooShort',
+  short: 'account.password.weak',
   same: 'account.password.same',
   mismatch: 'account.password.mismatch',
 } as const

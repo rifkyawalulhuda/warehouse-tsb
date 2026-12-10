@@ -322,7 +322,7 @@ export function CustomerDialog({
   const [accountForm, setAccountForm] = useState({
     name: '',
     email: '',
-    password: '',
+    phone: '',
   })
   const [deleteOpen, setDeleteOpen] = useState(false)
   // `undefined` = dialog akun tertutup; objek = akun yang sedang diubah.
@@ -376,11 +376,11 @@ export function CustomerDialog({
       createCustomerAccount(customer!.id, {
         name: accountForm.name.trim(),
         email: accountForm.email.trim(),
-        password: accountForm.password,
+        ...(accountForm.phone.trim() ? { phone: accountForm.phone.trim() } : {}),
       }),
     onSuccess: () => {
       toast.success(t('master.customers.accountCreated'))
-      setAccountForm({ name: '', email: '', password: '' })
+      setAccountForm({ name: '', email: '', phone: '' })
       refresh()
     },
     onError: (error) => toast.error(apiErrorMessage(error)),
@@ -410,8 +410,7 @@ export function CustomerDialog({
   const valid = form.name.trim().length >= 2
   const accountValid =
     accountForm.name.trim().length >= 2 &&
-    /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(accountForm.email.trim()) &&
-    accountForm.password.length >= 7
+    /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(accountForm.email.trim())
 
   const accountColumns: ColumnDef<CustomerAccount>[] = [
     {
@@ -747,14 +746,11 @@ export function CustomerDialog({
                 }
               />
               <Input
-                type='password'
-                placeholder={t('master.customers.initialPassword')}
-                value={accountForm.password}
+                type='tel'
+                placeholder={t('master.phoneLabel')}
+                value={accountForm.phone}
                 onChange={(event) =>
-                  setAccountForm({
-                    ...accountForm,
-                    password: event.target.value,
-                  })
+                  setAccountForm({ ...accountForm, phone: event.target.value })
                 }
               />
               <Button
@@ -829,12 +825,15 @@ export function CustomerDialog({
 }
 
 /**
- * Edit satu akun login customer: nama, email, No. HP, status aktif, dan
- * password (kosong = tidak diubah).
+ * Edit satu akun login customer: nama, email, No. HP, dan status aktif.
  *
  * Bukan `EditUserDialog` milik halaman Pengguna: akun customer diubah lewat
  * rute `/customers/:id/users/:userId` supaya perubahan selalu terikat ke
  * perusahaannya, dan peran tidak pernah ditawarkan — peran customer tetap.
+ *
+ * Kata sandi tidak diubah dari sini: akun customer mengaturnya sendiri lewat
+ * tautan undangan atau lupa kata sandi, sehingga Admin tidak pernah memegang
+ * kata sandi orang lain.
  */
 function EditCustomerAccountDialog({
   customerId,
@@ -853,7 +852,6 @@ function EditCustomerAccountDialog({
     email: account.email,
     phone: account.phone ?? '',
     isActive: account.isActive,
-    password: '',
   })
 
   const save = useMutation({
@@ -863,8 +861,6 @@ function EditCustomerAccountDialog({
         email: form.email.trim(),
         phone: form.phone.trim() || null,
         isActive: form.isActive,
-        // Password kosong berarti "jangan diubah", bukan "kosongkan".
-        ...(form.password ? { password: form.password } : {}),
       }),
     onSuccess: () => {
       toast.success(t('master.customers.accountSaved'))
@@ -876,8 +872,7 @@ function EditCustomerAccountDialog({
 
   const valid =
     form.name.trim().length >= 2 &&
-    /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim()) &&
-    (form.password === '' || form.password.length >= 7)
+    /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -923,23 +918,6 @@ function EditCustomerAccountDialog({
                 setForm({ ...form, phone: event.target.value })
               }
             />
-          </div>
-          <div className='space-y-1'>
-            <Label htmlFor='acc-password'>{t('master.newPasswordLabel')}</Label>
-            <Input
-              id='acc-password'
-              type='password'
-              value={form.password}
-              onChange={(event) =>
-                setForm({ ...form, password: event.target.value })
-              }
-              placeholder={t('master.customers.passwordHint')}
-            />
-            {form.password !== '' && form.password.length < 7 && (
-              <p className='text-xs text-destructive'>
-                {t('master.passwordMinHint')}
-              </p>
-            )}
           </div>
           <div className='flex items-center justify-between rounded-md border p-3'>
             <div>

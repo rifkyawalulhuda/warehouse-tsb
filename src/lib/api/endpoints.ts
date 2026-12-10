@@ -21,6 +21,7 @@ import type {
   Customer,
   CustomerDetail,
   CustomerAccount,
+  PasswordTokenCheck,
   CustomerReportResponse,
   CustomerSummaryResponse,
   Dock,
@@ -707,9 +708,12 @@ export function deleteCustomer(id: string) {
 
 export function createCustomerAccount(
   customerId: string,
-  payload: { name: string; email: string; password: string; phone?: string }
+  payload: { name: string; email: string; phone?: string }
 ) {
-  return postData<CustomerAccount>(`/customers/${customerId}/users`, payload)
+  return postData<CustomerAccount & { invitationSent: boolean }>(
+    `/customers/${customerId}/users`,
+    payload
+  )
 }
 
 export function updateCustomerAccount(
@@ -720,7 +724,6 @@ export function updateCustomerAccount(
     email: string
     phone: string | null
     isActive: boolean
-    password: string
     canApproveBooking: boolean
   }>
 ) {
@@ -728,4 +731,33 @@ export function updateCustomerAccount(
     `/customers/${customerId}/users/${userId}`,
     payload
   )
+}
+
+/** Mengirim ulang email undangan pembuatan kata sandi ke akun customer. */
+export function resendCustomerInvitation(customerId: string, userId: string) {
+  return postData<{ sent: boolean }>(
+    `/customers/${customerId}/users/${userId}/invite`
+  )
+}
+
+/** Mengirim tautan atur ulang kata sandi ke email akun customer. */
+export function sendCustomerPasswordReset(customerId: string, userId: string) {
+  return postData<{ sent: boolean }>(
+    `/customers/${customerId}/users/${userId}/reset`
+  )
+}
+
+/** Memeriksa apakah tautan undangan/reset masih bisa dipakai. */
+export function checkPasswordToken(token: string) {
+  return getData<PasswordTokenCheck>('/auth/password/token', { params: { token } })
+}
+
+/** Menyimpan kata sandi baru lewat tautan undangan/reset. */
+export function setPasswordWithToken(token: string, password: string) {
+  return postData<{ email: string }>('/auth/password/set', { token, password })
+}
+
+/** Meminta tautan atur ulang kata sandi (selalu dijawab generik). */
+export function requestPasswordReset(email: string) {
+  return postData<{ ok: true }>('/auth/password/forgot', { email })
 }

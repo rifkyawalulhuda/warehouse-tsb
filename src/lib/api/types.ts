@@ -685,7 +685,14 @@ export type CustomerAccount = {
   isActive: boolean
   canApproveBooking: boolean
   createdAt: string
+  /** false = akun belum pernah membuat kata sandi (masih menunggu undangan). */
+  hasPassword: boolean
 }
+
+/** Hasil pemeriksaan tautan undangan/reset kata sandi. */
+export type PasswordTokenCheck =
+  | { valid: true; name: string; email: string; purpose: 'INVITE' | 'RESET' }
+  | { valid: false }
 
 export type CustomerDetail = Customer & {
   users: CustomerAccount[]

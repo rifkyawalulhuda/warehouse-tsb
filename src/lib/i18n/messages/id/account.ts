@@ -73,7 +73,7 @@ export const account = {
   'account.password.savedRevoked':
     'Kata sandi diperbarui. {count} perangkat lain dikeluarkan.',
   'account.password.currentMissing': 'Masukkan kata sandi Anda sekarang.',
-  'account.password.tooShort': 'Kata sandi baru minimal 7 karakter.',
+  'account.password.weak': 'Kata sandi baru belum memenuhi semua syarat.',
   'account.password.same': 'Kata sandi baru sama dengan yang sekarang.',
   'account.password.mismatch': 'Kedua kata sandi baru belum sama.',
 

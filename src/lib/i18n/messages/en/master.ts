@@ -220,7 +220,6 @@ export const master = {
   'master.loginEmailLabel': 'Login email',
   'master.loginEmailHint':
     'Email is the login identity. Changing it means the account signs in with the new email.',
-  'master.passwordMinHint': 'Password must be at least 7 characters.',
   'master.accountInactiveHint': 'Inactive accounts cannot sign in.',
   'master.editAccountTitle': 'Edit customer account',
   'master.editAccountDesc':
@@ -255,7 +254,6 @@ export const master = {
     'No account yet. Customers cannot sign in before an account is created.',
   'master.customers.emailLoginPlaceholder': 'email@company.co.id',
   'master.phoneLabel': 'Phone no.',
-  'master.newPasswordLabel': 'New password (optional)',
   'master.customers.statusWaiting': 'Waiting',
   'master.customers.statusScheduled': 'Scheduled',
   'master.customers.queueLegend': 'Queue',
@@ -351,8 +349,20 @@ export const master = {
   'master.field.perSlot': 'trucks / slot',
   'master.customers.companyLabel': 'Company name',
   'master.customers.staffName': 'Staff name',
-  'master.customers.initialPassword': 'Initial password',
-  'master.customers.passwordHint': 'Leave empty to keep',
+  'master.customers.inviteAccount': 'Send invitation',
+  'master.customers.accountPending': 'Awaiting activation',
+  'master.customers.accountActive': 'Active',
+  'master.customers.accountInactive': 'Inactive',
+  'master.customers.invitationSent': 'Invitation sent to {email}',
+  'master.customers.invitationFailed':
+    'Account created, but the invitation email failed to send. Use Resend invitation.',
+  'master.customers.resendInvitation': 'Resend invitation',
+  'master.customers.resendSent': 'New invitation sent',
+  'master.customers.resetLink': 'Send reset link',
+  'master.customers.resetSent': 'Reset link sent',
+  'master.customers.cooldown': 'Wait a moment before sending again.',
+  'master.customers.emailChangedPending':
+    'The old invitation was cancelled. Resend the invitation to the new email.',
   'master.customers.deleteConfirm': 'Yes, delete',
   'master.users.count': '{rows} accounts shown, {active} active.',
   'master.users.filterRole': 'Filter role',

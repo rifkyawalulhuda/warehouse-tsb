@@ -220,7 +220,6 @@ export const master = {
   'master.loginEmailLabel': 'Email login',
   'master.loginEmailHint':
     'Email adalah identitas login. Mengubahnya berarti akun harus masuk dengan email baru.',
-  'master.passwordMinHint': 'Password minimal 7 karakter.',
   'master.accountInactiveHint': 'Nonaktif membuat akun ini tidak bisa masuk.',
   'master.editAccountTitle': 'Ubah akun customer',
   'master.editAccountDesc':
@@ -256,7 +255,6 @@ export const master = {
     'Belum ada akun. Customer tidak bisa login sebelum akun dibuat.',
   'master.customers.emailLoginPlaceholder': 'email@perusahaan.co.id',
   'master.phoneLabel': 'No. HP',
-  'master.newPasswordLabel': 'Password baru (opsional)',
   'master.customers.statusWaiting': 'Menunggu',
   'master.customers.statusScheduled': 'Terjadwal',
   'master.customers.queueLegend': 'Antre',
@@ -354,8 +352,20 @@ export const master = {
   'master.field.perSlot': 'truk / slot',
   'master.customers.companyLabel': 'Nama perusahaan',
   'master.customers.staffName': 'Nama staf',
-  'master.customers.initialPassword': 'Kata sandi awal',
-  'master.customers.passwordHint': 'Kosongkan bila tidak diubah',
+  'master.customers.inviteAccount': 'Kirim undangan',
+  'master.customers.accountPending': 'Menunggu aktivasi',
+  'master.customers.accountActive': 'Aktif',
+  'master.customers.accountInactive': 'Nonaktif',
+  'master.customers.invitationSent': 'Undangan dikirim ke {email}',
+  'master.customers.invitationFailed':
+    'Akun dibuat, tetapi email undangan gagal dikirim. Gunakan Kirim ulang undangan.',
+  'master.customers.resendInvitation': 'Kirim ulang undangan',
+  'master.customers.resendSent': 'Undangan baru dikirim',
+  'master.customers.resetLink': 'Kirim tautan reset',
+  'master.customers.resetSent': 'Tautan reset dikirim',
+  'master.customers.cooldown': 'Tunggu sebentar sebelum mengirim lagi.',
+  'master.customers.emailChangedPending':
+    'Undangan lama sudah dibatalkan. Kirim ulang undangan ke email baru.',
   'master.customers.deleteConfirm': 'Ya, hapus',
   'master.users.count': '{rows} akun ditampilkan, {active} aktif.',
   'master.users.filterRole': 'Filter peran',
