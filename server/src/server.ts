@@ -7,6 +7,7 @@ import { closeRealtime, initRealtime } from './realtime'
 import { startNoShowJob } from './jobs/no-show'
 import { startApprovalExpiryJob } from './jobs/approval-expiry'
 import { startScanPruneJob } from './jobs/scan-attempts'
+import { startPasswordTokenPruneJob } from './jobs/password-tokens'
 import { startUploadPruneJob } from './jobs/uploads'
 
 async function main() {
@@ -17,6 +18,7 @@ async function main() {
   startNoShowJob()
   startApprovalExpiryJob()
   startScanPruneJob()
+  startPasswordTokenPruneJob()
   startUploadPruneJob()
 
   server.listen(env.port, () => {
