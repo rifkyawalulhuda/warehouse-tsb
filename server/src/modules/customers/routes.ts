@@ -5,11 +5,11 @@ import { prisma, type Tx } from '../../lib/prisma'
 import { parse } from '../../lib/validate'
 import { requireAuth, requireExactRole } from '../../middleware/auth'
 import { revokeUserSessions } from '../auth/sessions'
-import { badRequest, conflict, notFound } from '../../lib/http-error'
+import { badRequest, conflict, HttpError, notFound, tooManyRequests } from '../../lib/http-error'
 import { pathParam } from '../../lib/params'
 import { writeAudit } from '../../lib/audit'
 import { issuePasswordEmail } from '../../lib/password-email'
-import { revokePasswordTokens } from '../../lib/password-tokens'
+import { latestPasswordToken, revokePasswordTokens } from '../../lib/password-tokens'
 
 export const customersRouter = Router()
 
@@ -596,6 +596,124 @@ customersRouter.patch(
       })
 
       res.json({ data: toAccount(updated) })
+    } catch (error) {
+      next(error)
+    }
+  }
+)
+
+/** Ambil akun milik customer ini, atau 404. Dipakai aksi undangan/reset. */
+async function customerAccount(customerId: string, userId: string) {
+  const user = await prisma.user.findFirst({
+    where: { id: userId, customerId },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      passwordHash: true,
+      isActive: true,
+    },
+  })
+  if (!user) throw notFound('Akun tidak ditemukan pada customer ini')
+  return user
+}
+
+/**
+ * Satu email per menit per akun.
+ *
+ * Tanpa jeda, tombol "kirim ulang" yang ditekan berkali-kali akan membuat
+ * kotak masuk customer dibanjiri tautan yang semuanya hampir sama; tautan
+ * yang terakhir menang, tetapi yang sebelumnya sempat dibuka tetap membingungkan.
+ */
+async function assertInviteCooldown(userId: string): Promise<void> {
+  const latest = await latestPasswordToken(userId)
+  if (latest && Date.now() - latest.createdAt.getTime() < 60_000) {
+    throw tooManyRequests('INVITE_COOLDOWN', 'Tunggu 60 detik sebelum mengirim lagi.')
+  }
+}
+
+customersRouter.post(
+  '/:id/users/:userId/invitation',
+  requireExactRole('ADMIN'),
+  async (req, res, next) => {
+    try {
+      const id = pathParam(req, 'id')
+      const userId = pathParam(req, 'userId')
+      if (!id || !userId) throw badRequest('INVALID_ID', 'ID tidak valid')
+
+      const user = await customerAccount(id, userId)
+      if (user.passwordHash !== null) {
+        throw conflict(
+          'ACCOUNT_ALREADY_ACTIVE',
+          'Akun ini sudah punya kata sandi. Kirim tautan reset bila perlu.'
+        )
+      }
+      if (!user.isActive) {
+        throw conflict('ACCOUNT_INACTIVE', 'Akun sedang nonaktif. Aktifkan dulu.')
+      }
+
+      await assertInviteCooldown(userId)
+      const issued = await issuePasswordEmail({ user, purpose: 'INVITE' })
+      if (!issued.sent) {
+        throw new HttpError(
+          502,
+          'EMAIL_SEND_FAILED',
+          'Email undangan gagal dikirim. Coba lagi sebentar lagi.'
+        )
+      }
+
+      await writeAudit({
+        userId: req.user!.id,
+        userRole: req.user!.role,
+        action: 'CUSTOMER_ACCOUNT_INVITE_RESENT',
+        meta: { customerId: id, userId: user.id, email: user.email },
+      })
+
+      res.json({ data: { sent: true } })
+    } catch (error) {
+      next(error)
+    }
+  }
+)
+
+customersRouter.post(
+  '/:id/users/:userId/password-reset',
+  requireExactRole('ADMIN'),
+  async (req, res, next) => {
+    try {
+      const id = pathParam(req, 'id')
+      const userId = pathParam(req, 'userId')
+      if (!id || !userId) throw badRequest('INVALID_ID', 'ID tidak valid')
+
+      const user = await customerAccount(id, userId)
+      if (user.passwordHash === null) {
+        throw conflict(
+          'ACCOUNT_NOT_ACTIVE',
+          'Akun ini belum membuat kata sandi. Kirim undangan, bukan tautan reset.'
+        )
+      }
+      if (!user.isActive) {
+        throw conflict('ACCOUNT_INACTIVE', 'Akun sedang nonaktif. Aktifkan dulu.')
+      }
+
+      await assertInviteCooldown(userId)
+      const issued = await issuePasswordEmail({ user, purpose: 'RESET' })
+      if (!issued.sent) {
+        throw new HttpError(
+          502,
+          'EMAIL_SEND_FAILED',
+          'Email tautan reset gagal dikirim. Coba lagi sebentar lagi.'
+        )
+      }
+
+      await writeAudit({
+        userId: req.user!.id,
+        userRole: req.user!.role,
+        action: 'CUSTOMER_ACCOUNT_RESET_SENT',
+        meta: { customerId: id, userId: user.id, email: user.email },
+      })
+
+      res.json({ data: { sent: true } })
     } catch (error) {
       next(error)
     }

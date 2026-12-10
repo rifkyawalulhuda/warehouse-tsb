@@ -31,4 +31,22 @@ describe('undangan saat email gagal', () => {
     expect(response.body.data.invitationSent).toBe(false)
     expect(await prisma.user.count({ where: { email: 'tetap@alpha.test' } })).toBe(1)
   })
+
+  it('melaporkan 502 saat kirim ulang gagal', async () => {
+    const adminCookie = await loginCookie(app, 'admin@test.local')
+    const company = await prisma.customer.findFirstOrThrow({
+      where: { name: 'PT Alpha Logistik' },
+    })
+    const created = await request(app)
+      .post(`/api/customers/${company.id}/users`)
+      .set('Cookie', adminCookie)
+      .send({ name: 'Gagal Kirim', email: 'gagal@alpha.test' })
+
+    const response = await request(app)
+      .post(`/api/customers/${company.id}/users/${created.body.data.id}/invitation`)
+      .set('Cookie', adminCookie)
+
+    expect(response.status).toBe(502)
+    expect(response.body.error.code).toBe('EMAIL_SEND_FAILED')
+  })
 })
