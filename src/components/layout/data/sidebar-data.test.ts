@@ -35,6 +35,7 @@ describe('menu samping per peran', () => {
       // menjawab "apa yang harus saya kerjakan hari ini", bukan daftar booking
       // yang harus dibaca dari atas.
       '/home',
+      '/info',
       '/bookings',
       '/bookings/new',
       '/warehouse-map',

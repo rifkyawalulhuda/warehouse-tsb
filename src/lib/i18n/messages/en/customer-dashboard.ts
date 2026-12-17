@@ -66,18 +66,12 @@ export const customerDashboardEn: Record<
 
   'customerDashboard.info.title': 'Information board',
   'customerDashboard.info.hours': 'Operating hours {open}–{close}',
-  'customerDashboard.info.empty': 'No other information yet.',
+  'customerDashboard.info.empty': 'No information from the warehouse yet.',
   'customerDashboard.info.error': 'Could not load information from the warehouse.',
   'customerDashboard.info.viewAll': 'View all',
   'customerDashboard.info.new': 'New',
   'customerDashboard.info.open': 'Read',
-  'customerDashboard.info.validUntil': 'Valid until {date}',
-  'customerDashboard.info.published': 'Published {date}',
-  'customerDashboard.info.stepsTitle': 'Steps',
-  'customerDashboard.info.watchVideo': 'Watch video',
-  'customerDashboard.info.sheetDescription':
-    'Announcements, office hours, and guides from the warehouse.',
-  'customerDashboard.info.stepNumber': 'Step {number}',
+  'customerDashboard.info.unread': '{count} new',
 
   'customerDashboard.loading': 'Loading summary…',
   'customerDashboard.error': 'Could not load the summary.',

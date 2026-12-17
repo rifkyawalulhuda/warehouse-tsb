@@ -9,6 +9,7 @@ import { dashboardLayout } from './dashboard-layout'
 import { dock } from './dock'
 import { history } from './history'
 import { infoBoard } from './info-board'
+import { infoPage } from './info-page'
 import { master } from './master'
 import { map } from './map'
 import { ops } from './ops'
@@ -32,6 +33,7 @@ export const id = {
   ...dashboardLayout,
   ...history,
   ...infoBoard,
+  ...infoPage,
   ...queue,
   ...dock,
   ...master,

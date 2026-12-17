@@ -39,6 +39,8 @@ import { Route as AuthenticatedBookingsBookingIdRouteImport } from './routes/_au
 import { Route as AuthenticatedBookingsNewRouteImport } from './routes/_authenticated/bookings/new'
 import { Route as AuthenticatedCheckerScanRouteImport } from './routes/_authenticated/checker/scan'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
+import { Route as AuthenticatedInfoIndexRouteImport } from './routes/_authenticated/info/index'
+import { Route as AuthenticatedInfoItemIdRouteImport } from './routes/_authenticated/info/$itemId'
 import { Route as AuthenticatedReportsIndexRouteImport } from './routes/_authenticated/reports/index'
 import { Route as AuthenticatedReportsCustomerRouteImport } from './routes/_authenticated/reports/customer'
 
@@ -198,6 +200,16 @@ const AuthenticatedErrorsErrorRoute =
     path: '/errors/$error',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedInfoIndexRoute = AuthenticatedInfoIndexRouteImport.update({
+  id: '/info/',
+  path: '/info/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedInfoItemIdRoute = AuthenticatedInfoItemIdRouteImport.update({
+  id: '/info/$itemId',
+  path: '/info/$itemId',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedReportsIndexRoute =
   AuthenticatedReportsIndexRouteImport.update({
     id: '/',
@@ -240,8 +252,10 @@ export interface FileRoutesByFullPath {
   '/bookings/new': typeof AuthenticatedBookingsNewRoute
   '/checker/scan': typeof AuthenticatedCheckerScanRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/info/$itemId': typeof AuthenticatedInfoItemIdRoute
   '/reports/customer': typeof AuthenticatedReportsCustomerRoute
   '/bookings/': typeof AuthenticatedBookingsIndexRoute
+  '/info/': typeof AuthenticatedInfoIndexRoute
   '/reports/': typeof AuthenticatedReportsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -272,8 +286,10 @@ export interface FileRoutesByTo {
   '/bookings/new': typeof AuthenticatedBookingsNewRoute
   '/checker/scan': typeof AuthenticatedCheckerScanRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/info/$itemId': typeof AuthenticatedInfoItemIdRoute
   '/reports/customer': typeof AuthenticatedReportsCustomerRoute
   '/bookings': typeof AuthenticatedBookingsIndexRoute
+  '/info': typeof AuthenticatedInfoIndexRoute
   '/reports': typeof AuthenticatedReportsIndexRoute
 }
 export interface FileRoutesById {
@@ -307,8 +323,10 @@ export interface FileRoutesById {
   '/_authenticated/bookings/new': typeof AuthenticatedBookingsNewRoute
   '/_authenticated/checker/scan': typeof AuthenticatedCheckerScanRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/_authenticated/info/$itemId': typeof AuthenticatedInfoItemIdRoute
   '/_authenticated/reports/customer': typeof AuthenticatedReportsCustomerRoute
   '/_authenticated/bookings/': typeof AuthenticatedBookingsIndexRoute
+  '/_authenticated/info/': typeof AuthenticatedInfoIndexRoute
   '/_authenticated/reports/': typeof AuthenticatedReportsIndexRoute
 }
 export interface FileRouteTypes {
@@ -342,8 +360,10 @@ export interface FileRouteTypes {
     | '/bookings/new'
     | '/checker/scan'
     | '/errors/$error'
+    | '/info/$itemId'
     | '/reports/customer'
     | '/bookings/'
+    | '/info/'
     | '/reports/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -374,8 +394,10 @@ export interface FileRouteTypes {
     | '/bookings/new'
     | '/checker/scan'
     | '/errors/$error'
+    | '/info/$itemId'
     | '/reports/customer'
     | '/bookings'
+    | '/info'
     | '/reports'
   id:
     | '__root__'
@@ -408,8 +430,10 @@ export interface FileRouteTypes {
     | '/_authenticated/bookings/new'
     | '/_authenticated/checker/scan'
     | '/_authenticated/errors/$error'
+    | '/_authenticated/info/$itemId'
     | '/_authenticated/reports/customer'
     | '/_authenticated/bookings/'
+    | '/_authenticated/info/'
     | '/_authenticated/reports/'
   fileRoutesById: FileRoutesById
 }
@@ -638,6 +662,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedErrorsErrorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/info/': {
+      id: '/_authenticated/info/'
+      path: '/info'
+      fullPath: '/info/'
+      preLoaderRoute: typeof AuthenticatedInfoIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/info/$itemId': {
+      id: '/_authenticated/info/$itemId'
+      path: '/info/$itemId'
+      fullPath: '/info/$itemId'
+      preLoaderRoute: typeof AuthenticatedInfoItemIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/reports/': {
       id: '/_authenticated/reports/'
       path: '/'
@@ -691,7 +729,9 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedBookingsNewRoute: typeof AuthenticatedBookingsNewRoute
   AuthenticatedCheckerScanRoute: typeof AuthenticatedCheckerScanRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
+  AuthenticatedInfoItemIdRoute: typeof AuthenticatedInfoItemIdRoute
   AuthenticatedBookingsIndexRoute: typeof AuthenticatedBookingsIndexRoute
+  AuthenticatedInfoIndexRoute: typeof AuthenticatedInfoIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -714,7 +754,9 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedBookingsNewRoute: AuthenticatedBookingsNewRoute,
   AuthenticatedCheckerScanRoute: AuthenticatedCheckerScanRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
+  AuthenticatedInfoItemIdRoute: AuthenticatedInfoItemIdRoute,
   AuthenticatedBookingsIndexRoute: AuthenticatedBookingsIndexRoute,
+  AuthenticatedInfoIndexRoute: AuthenticatedInfoIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

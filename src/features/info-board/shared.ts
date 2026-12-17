@@ -6,10 +6,18 @@
  * status sengaja satu fungsi: tabel, dialog, dan tes harus sepakat tentang
  * arti "Terjadwal" dan "Kedaluwarsa".
  */
+import { BookOpen, Clock, Megaphone } from 'lucide-react'
 import type { InfoItem, InfoKind } from '@/lib/api/types'
 import type { MessageKey } from '@/lib/i18n/translate'
 
 export const INFO_KINDS: InfoKind[] = ['ANNOUNCEMENT', 'HOURS', 'GUIDE']
+
+/** Ikon per jenis, dipakai kartu Beranda, daftar, dan artikel. */
+export const infoKindIcon: Record<InfoKind, typeof Megaphone> = {
+  ANNOUNCEMENT: Megaphone,
+  HOURS: Clock,
+  GUIDE: BookOpen,
+}
 
 export const infoKindLabelKey = {
   ANNOUNCEMENT: 'infoBoard.kind.announcement',

@@ -10,6 +10,7 @@ import { dashboardLayoutEn } from './dashboard-layout'
 import { dock } from './dock'
 import { history } from './history'
 import { infoBoard } from './info-board'
+import { infoPageEn } from './info-page'
 import { master } from './master'
 import { map } from './map'
 import { ops } from './ops'
@@ -32,6 +33,7 @@ export const en: Record<MessageKey, string> = {
   ...dashboardLayoutEn,
   ...history,
   ...infoBoard,
+  ...infoPageEn,
   ...queue,
   ...dock,
   ...master,
