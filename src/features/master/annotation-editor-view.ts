@@ -101,3 +101,65 @@ export function zoomAtPoint(
     toZoom
   )
 }
+
+/**
+ * Kotak gambar di layar, dalam piksel.
+ *
+ * Sengaja menerima `DOMRect` (bukan bingkai kanvas): yang diukur adalah GAMBAR
+ * setelah transformasi zoom dan geseran, jadi koordinat yang dihasilkan
+ * langsung berupa pecahan 0..1 terhadap gambar — tanpa perlu tahu nilai zoom
+ * maupun geseran sama sekali.
+ *
+ * Sebelumnya koordinat dihitung terhadap bingkai kanvas. Bingkai itu lebih
+ * tinggi daripada gambar (baris grid diregangkan oleh panel sebelah), sehingga
+ * titik yang diklik tersimpan puluhan persen lebih tinggi daripada tempat Admin
+ * menunjuk, dan menyeret elemen membuatnya bergerak lebih lambat daripada
+ * kursor. Mengukur gambar membuat kesalahan itu mustahil secara konstruksi.
+ */
+export type ScreenRect = { left: number; top: number; width: number; height: number }
+
+/**
+ * Titik klik menjadi koordinat gambar.
+ *
+ * Mengembalikan null bila klik jatuh di luar gambar: latar kanvas yang lebih
+ * luas dari gambarnya bukan bagian denah, dan menaruh dock di sana menghasilkan
+ * titik yang tidak menunjuk ruang apa pun.
+ */
+export function pointInImage(
+  clientX: number,
+  clientY: number,
+  rect: ScreenRect
+): { x: number; y: number } | null {
+  if (rect.width <= 0 || rect.height <= 0) return null
+  const x = (clientX - rect.left) / rect.width
+  const y = (clientY - rect.top) / rect.height
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null
+  return { x, y }
+}
+
+/**
+ * Selisih piksel menjadi selisih ternormalisasi terhadap gambar.
+ *
+ * Dipakai seret dan ubah ukuran: memakai lebar gambar yang SEDANG TAMPIL
+ * (sudah diskalakan zoom) membuat elemen mengikuti kursor persis, berapa pun
+ * zoom-nya.
+ */
+export function deltaInImage(
+  dx: number,
+  dy: number,
+  rect: ScreenRect
+): { dx: number; dy: number } {
+  if (rect.width <= 0 || rect.height <= 0) return { dx: 0, dy: 0 }
+  return { dx: dx / rect.width, dy: dy / rect.height }
+}
+
+/**
+ * Geseran pandangan yang menaruh satu titik gambar di tengah bingkai.
+ *
+ * Dipakai saat Admin memilih dock dari daftar ketika denah sedang diperbesar:
+ * tanpa ini, dock yang dipilih bisa berada di luar layar dan tombolnya tampak
+ * tidak melakukan apa pun.
+ */
+export function centerOn(point: { x: number; y: number }, zoom: number): Pan {
+  return clampPan({ x: 0.5 - zoom * point.x, y: 0.5 - zoom * point.y }, zoom)
+}

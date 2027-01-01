@@ -137,6 +137,8 @@ export type MapAnnotation =
       id: string
       kind: ZoneKind
       color?: MapColor
+      /** Disembunyikan dari semua denah. Tidak ada = tampil. */
+      hidden?: boolean
       x: number
       y: number
       w: number
@@ -151,6 +153,7 @@ export type MapAnnotation =
       size: TextSize
       /** 50..250. Tidak ada = label lama, digambar dengan tabel ukuran lama. */
       scale?: number
+      hidden?: boolean
     }
 
 /**
@@ -173,6 +176,12 @@ const annotationSchema = z.discriminatedUnion('type', [
     // Opsional: denah yang dibuat sebelum fitur pilih warna tidak punya kolom
     // ini, dan membacanya harus tetap berhasil.
     color: z.enum(MAP_COLORS).optional(),
+    /**
+     * Disembunyikan dari semua denah. Opsional karena denah lama tidak punya
+     * kolom ini; zod membuang kunci yang tidak ada di skema, jadi tanpa entri
+     * ini Admin bisa menyimpan "disembunyikan" tetapi menerima baliknya hilang.
+     */
+    hidden: z.boolean().optional(),
     x: unit,
     y: unit,
     w: z.number().finite().min(MIN_BOX).max(1),
@@ -191,6 +200,7 @@ const annotationSchema = z.discriminatedUnion('type', [
      * dengan penggeser, sehingga nilai di luar rentang tidak bisa tersimpan.
      */
     scale: z.number().int().min(TEXT_SCALE_MIN).max(TEXT_SCALE_MAX).optional(),
+    hidden: z.boolean().optional(),
   }),
 ])
 

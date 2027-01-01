@@ -16,8 +16,11 @@ import {
   redo,
   removeAnnotation,
   resetAnnotationIds,
+  moveLayer,
   resizeZone,
+  setAnnotationHidden,
   setLabelSize,
+  setZoneBox,
   setZoneColor,
   setZoneKind,
   undo,
@@ -261,5 +264,67 @@ describe('isDirty', () => {
     let history = commit(initHistory(saved), addZone(saved, 'PARKING'))
     history = undo(history)
     expect(isDirty(history, saved)).toBe(false)
+  })
+})
+
+/**
+ * Lapisan: menyembunyikan tanpa menghapus, dan menaikkan/menurunkan elemen.
+ *
+ * Yang diuji adalah jalan keluar dari keadaan yang dulu buntu: dua kotak
+ * bertumpuk membuat yang bawah tidak bisa dipilih sama sekali, dan elemen yang
+ * salah tempat hanya bisa dihilangkan — bukan disembunyikan.
+ */
+describe('setAnnotationHidden', () => {
+  it('menandai elemen tersembunyi', () => {
+    const list = addZone([], 'LOADING')
+    expect(setAnnotationHidden(list, list[0]!.id, true)[0]).toMatchObject({
+      hidden: true,
+    })
+  })
+
+  it('membuang tanda itu saat ditampilkan lagi, bukan menyimpan false', () => {
+    const list = addZone([], 'LOADING')
+    const id = list[0]!.id
+    const hidden = setAnnotationHidden(setAnnotationHidden(list, id, true), id, false)
+    expect(hidden[0]).not.toHaveProperty('hidden')
+  })
+})
+
+describe('moveLayer', () => {
+  it('menaikkan elemen satu langkah ke depan', () => {
+    const list: MapAnnotation[] = [
+      zone({ id: 'a' }),
+      zone({ id: 'b' }),
+      zone({ id: 'c' }),
+    ]
+    const next = moveLayer(list, 'a', 'front')
+    expect(next.map((item) => item.id)).toEqual(['b', 'a', 'c'])
+  })
+
+  it('menurunkan elemen satu langkah ke belakang', () => {
+    const next = moveLayer([zone({ id: 'a' }), zone({ id: 'b' })], 'b', 'back')
+    expect(next.map((item) => item.id)).toEqual(['b', 'a'])
+  })
+
+  it('tidak berubah di ujung tumpukan', () => {
+    const list = [zone({ id: 'a' }), zone({ id: 'b' })]
+    expect(moveLayer(list, 'b', 'front')).toBe(list)
+    expect(moveLayer(list, 'a', 'back')).toBe(list)
+  })
+})
+
+describe('setZoneBox', () => {
+  it('menulis posisi dan ukuran dari kolom angka', () => {
+    const list = addZone([], 'LOADING')
+    const next = setZoneBox(list, list[0]!.id, { x: 0.2, y: 0.3, w: 0.4, h: 0.25 })
+    expect(next[0]).toMatchObject({ x: 0.2, y: 0.3, w: 0.4, h: 0.25 })
+  })
+
+  it('menjepit kotak ke dalam gambar dan tidak lebih kecil dari batas', () => {
+    const list = addZone([], 'LOADING')
+    const id = list[0]!.id
+    const next = setZoneBox(list, id, { x: 0.99, y: 0.99, w: 0, h: 0 })
+    expect(next[0]).toMatchObject({ x: 0.98, y: 0.98 })
+    expect((next[0] as MapZone).w).toBeGreaterThanOrEqual(0.02)
   })
 })

@@ -34,7 +34,11 @@ import { labelStyle } from '@/lib/map-text'
  * diklik — ia harus berada di luar lapisan ini.
  */
 export function MapScene({ annotations }: { annotations: MapAnnotation[] }) {
-  if (annotations.length === 0) return null
+  // Elemen yang disembunyikan Admin tidak digambar di permukaan mana pun —
+  // termasuk tiket supir dan Denah Langsung. Menyembunyikan di editor saja akan
+  // membuat Admin melihat denah yang berbeda dari yang dilihat supir.
+  const visible = annotations.filter((annotation) => annotation.hidden !== true)
+  if (visible.length === 0) return null
 
   return (
     <div
@@ -42,7 +46,7 @@ export function MapScene({ annotations }: { annotations: MapAnnotation[] }) {
       className='pointer-events-none absolute inset-0'
       style={{ containerType: 'inline-size' }}
     >
-      {annotations.map((annotation) =>
+      {visible.map((annotation) =>
         annotation.type === 'zone' ? (
           <ZoneShape key={annotation.id} zone={annotation} />
         ) : (

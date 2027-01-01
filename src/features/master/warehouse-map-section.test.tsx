@@ -20,11 +20,22 @@ const docks: WarehouseMapEditor['docks'] = [
 
 const warehouses = [{ id: 1, name: 'Gudang A' }]
 
+/**
+ * Gambar denah untuk tes.
+ *
+ * Sengaja gambar sungguhan (SVG berukuran tetap), bukan path 404: seluruh
+ * hitungan koordinat editor diukur dari kotak GAMBAR, jadi gambar tanpa
+ * dimensi berarti kanvas setinggi nol dan tidak ada yang bisa diklik —
+ * persis seperti denah yang gagal dimuat di peramban.
+ */
+const MAP_IMAGE =
+  'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22800%22 height=%22600%22></svg>'
+
 function makeMap(
   overrides: Partial<WarehouseMapEditor> = {}
 ): WarehouseMapEditor {
   return {
-    mapImageUrl: '/api/uploads/x.png',
+    mapImageUrl: MAP_IMAGE,
     mapPointsStale: false,
     mapPinScale: 100,
     annotations: [],
@@ -115,31 +126,24 @@ describe('WarehouseMapSection', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: 'Zona' }))
     await userEvent.click(screen.getByTestId('map-canvas'))
-    await userEvent.click(screen.getByRole('button', { name: 'Simpan denah' }))
-    expect(onSaveAnnotations).toHaveBeenCalledTimes(1)
+    // Tidak ada tombol Simpan lagi: perubahan tersimpan sendiri setelah jeda.
+    await vi.waitFor(() => expect(onSaveAnnotations).toHaveBeenCalledTimes(1))
     const saved = onSaveAnnotations.mock.calls[0]![0] as MapAnnotation[]
     expect(saved).toHaveLength(1)
     expect(saved[0]!.type).toBe('zone')
   })
 
-  it('mengurungkan penambahan sebelum disimpan', async () => {
-    const onSaveAnnotations = vi.fn()
+  it('mengurungkan penambahan sebelum tersimpan otomatis', async () => {
     const screen = await render(
-      <WarehouseMapSection
-        warehouses={warehouses}
-        map={makeMap()}
-        onSaveAnnotations={onSaveAnnotations}
-      />
+      <WarehouseMapSection warehouses={warehouses} map={makeMap()} />
     )
     await userEvent.click(screen.getByRole('button', { name: 'Zona' }))
     await userEvent.click(screen.getByTestId('map-canvas'))
     expect(
-      screen.getByText('Ada perubahan yang belum disimpan').elements().length
+      screen.getByText('Menyimpan otomatis…').elements().length
     ).toBe(1)
     await userEvent.click(screen.getByRole('button', { name: 'Urungkan' }))
-    expect(
-      screen.getByText('Ada perubahan yang belum disimpan').elements().length
-    ).toBe(0)
+    expect(screen.getByText('Tersimpan otomatis').elements().length).toBe(1)
   })
 
   /**
@@ -202,12 +206,11 @@ describe('WarehouseMapSection', () => {
     expect(onPlace.mock.calls[0]![1]).toMatchObject({ x: 0.95 })
   })
 
-  it('menonaktifkan Simpan bila tidak ada perubahan', async () => {
+  it('menampilkan status tersimpan otomatis saat tidak ada perubahan', async () => {
     const screen = await render(
       <WarehouseMapSection warehouses={warehouses} map={makeMap()} />
     )
-    const save = screen.getByRole('button', { name: 'Simpan denah' })
-    expect(save.element().hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText('Tersimpan otomatis').elements().length).toBe(1)
   })
 
   it('menyimpan warna yang dipilih Admin untuk zona', async () => {
@@ -222,9 +225,10 @@ describe('WarehouseMapSection', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Zona' }))
     await userEvent.click(screen.getByTestId('map-canvas'))
     await userEvent.click(screen.getByRole('button', { name: 'Merah' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Simpan denah' }))
+    await vi.waitFor(() => expect(onSaveAnnotations).toHaveBeenCalled())
 
-    const saved = onSaveAnnotations.mock.calls[0]![0] as MapAnnotation[]
+    const calls = onSaveAnnotations.mock.calls
+    const saved = calls[calls.length - 1]![0] as MapAnnotation[]
     expect(saved[0]).toMatchObject({ type: 'zone', color: 'red' })
   })
 
@@ -264,13 +268,15 @@ describe('WarehouseMapSection', () => {
 
   /**
    * Teks denah punya DUA lapisan di editor: `MapScene` yang menggambar label
-   * (putih di atas latar gelap) dan `AnnotationHitLayer` yang hanya bertugas
-   * menangkap pointer. Bila lapisan hit ikut merender teksnya, huruf yang sama
-   * muncul dua kali di posisi yang sama — putih dan hitam saling timpa.
+   * (putih di atas latar gelap) dan `AnnotationHitLayer` yang menangkap pointer.
    *
-   * Yang diuji: teks itu hanya boleh muncul SEKALI di seluruh pohon DOM.
+   * Kotak sasaran harus seukuran label yang terlihat — kalau tidak, label
+   * pendek mendapat area tak terlihat dua kali lebih besar dan tepi label
+   * panjang justru tidak bisa dipegang. Ukuran itu dicapai dengan menulis teks
+   * yang sama tanpa tinta, jadi yang diuji di sini: teks itu muncul dua kali di
+   * DOM tetapi hanya SATU yang berwarna.
    */
-  it('merender teks denah sekali saja, bukan dua kali', async () => {
+  it('kotak sasaran label seukuran labelnya, tetapi tanpa tinta', async () => {
     const withLabel = makeMap({
       annotations: [
         { type: 'text', id: 't1', x: 0.5, y: 0.5, text: 'Pintu', size: 'md' },
@@ -284,13 +290,13 @@ describe('WarehouseMapSection', () => {
     const visible = screen.container.querySelectorAll('[data-map-label]')
     expect(visible).toHaveLength(1)
 
-    // Lapisan hit tetap ada dan tetap bisa diklik...
     const hit = screen.container.querySelector(
       '[data-annotation="t1"]'
     ) as HTMLElement
     expect(hit).not.toBeNull()
-    // ...tapi tidak menggambar huruf apa pun.
-    expect(hit.textContent).toBe('')
+    expect(hit.textContent).toBe('Pintu')
+    // Transparan, jadi tidak ada huruf kedua yang terlihat di atas denah.
+    expect(getComputedStyle(hit).color).toBe('rgba(0, 0, 0, 0)')
   })
 
   /**
@@ -405,16 +411,23 @@ describe('WarehouseMapSection', () => {
       />
     )
 
-    await userEvent.click(screen.getByRole('button', { name: 'Pintu' }))
+    // Diklik lewat kotak sasaran kanvas; daftar lapisan punya tombol bernama
+    // sama, jadi pencarian berdasarkan nama saja ambigu.
+    const hit = screen.container.querySelector(
+      '[data-annotation="t1"]'
+    ) as HTMLElement
+    await userEvent.click(hit)
     await userEvent.keyboard('{Delete}')
 
     expect(
       screen.container.querySelector('[data-annotation="t1"]')
     ).toBeNull()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Simpan denah' }))
-    expect(onSaveAnnotations).toHaveBeenCalledTimes(1)
-    expect(onSaveAnnotations.mock.calls[0]![0]).toHaveLength(0)
+    await vi.waitFor(() =>
+      expect(onSaveAnnotations).toHaveBeenCalled()
+    )
+    const calls = onSaveAnnotations.mock.calls
+    expect(calls[calls.length - 1]![0]).toHaveLength(0)
   })
 
   /**
@@ -439,7 +452,10 @@ describe('WarehouseMapSection', () => {
       />
     )
 
-    await userEvent.click(screen.getByRole('button', { name: 'Pintu' }))
+    const hit = screen.container.querySelector(
+      '[data-annotation="t1"]'
+    ) as HTMLElement
+    await userEvent.click(hit)
     await userEvent.click(screen.getByLabelText('Ubah teks'))
     await userEvent.keyboard('{Delete}')
 

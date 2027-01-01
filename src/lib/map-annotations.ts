@@ -62,6 +62,14 @@ export type MapZone = {
   kind: ZoneKind
   /** Warna pilihan Admin. Tidak ada = warna bawaan jenis zona. */
   color?: MapColor
+  /**
+   * Disembunyikan dari SEMUA denah (tiket supir, Denah Langsung, papan).
+   *
+   * Dipakai saat Admin menyiapkan ulang denah: elemen yang belum selesai
+   * digambar bisa disembunyikan tanpa harus dihapus, sehingga isinya tidak
+   * hilang. Tidak ada = tampil.
+   */
+  hidden?: boolean
   x: number
   y: number
   w: number
@@ -81,6 +89,8 @@ export type MapLabel = {
    * yang sudah dibuat Admin tidak berubah rupa.
    */
   scale?: number
+  /** Disembunyikan dari semua denah. Sama seperti `MapZone.hidden`. */
+  hidden?: boolean
 }
 
 export type MapAnnotation = MapZone | MapLabel
@@ -204,6 +214,7 @@ function readAnnotation(value: unknown): MapAnnotation | null {
     if (MAP_COLORS.includes(item.color as MapColor)) {
       zone.color = item.color as MapColor
     }
+    if (item.hidden === true) zone.hidden = true
     return zone
   }
 
@@ -227,6 +238,7 @@ function readAnnotation(value: unknown): MapAnnotation | null {
       item.scale >= 0
         ? { scale: item.scale }
         : {}),
+      ...(item.hidden === true ? { hidden: true } : {}),
     }
   }
 

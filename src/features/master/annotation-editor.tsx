@@ -17,6 +17,12 @@
  */
 import { useRef, useState } from 'react'
 import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  Layers,
   MapPin,
   Maximize2,
   MousePointer2,
@@ -43,8 +49,13 @@ import {
   type ZoneKind,
 } from '@/lib/map-annotations'
 import { PIN_SCALE_MAX, PIN_SCALE_MIN } from '@/lib/map-pin'
-import { labelScale, TEXT_SCALE_MAX, TEXT_SCALE_MIN } from '@/lib/map-text'
+import { labelScale, labelStyle, TEXT_SCALE_MAX, TEXT_SCALE_MIN } from '@/lib/map-text'
 import { Button } from '@/components/ui/button'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -59,16 +70,39 @@ import {
   resizeZone,
   type ResizeHandle,
 } from './annotation-editor-model'
-import { MAX_ZOOM, MIN_ZOOM, type EditorTool } from './annotation-editor-view'
+import {
+  deltaInImage,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  type EditorTool,
+  type ScreenRect,
+} from './annotation-editor-view'
 
 type DragState = {
   id: string
   mode: 'move' | 'resize'
   handle?: ResizeHandle
-  rect: DOMRect
+  /** Kotak GAMBAR di layar saat seretan dimulai (sudah ikut zoom & geseran). */
+  rect: ScreenRect
   startX: number
   startY: number
   origin: MapAnnotation
+}
+
+/** Kotak gambar yang sedang tampil, dipakai semua hitungan seret. */
+function imageRectOf(element: HTMLElement | null): ScreenRect | null {
+  const image = element
+    ?.closest('[data-map-frame]')
+    ?.querySelector('[data-map-image]')
+  if (!image) return null
+  const rect = image.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return null
+  return {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+  }
 }
 
 /** Batas langkah tombol panah, dalam satuan ternormalisasi. */
@@ -103,13 +137,13 @@ export function AnnotationHitLayer({
     event.stopPropagation()
     event.preventDefault()
     onSelect(annotation.id)
-    const frame = event.currentTarget.closest('[data-map-frame]')
-    if (!frame) return
+    const rect = imageRectOf(event.currentTarget)
+    if (!rect) return
     drag.current = {
       id: annotation.id,
       mode,
       handle,
-      rect: frame.getBoundingClientRect(),
+      rect,
       startX: event.clientX,
       startY: event.clientY,
       origin: annotation,
@@ -119,9 +153,12 @@ export function AnnotationHitLayer({
 
   function handleMove(event: React.PointerEvent<HTMLElement>) {
     const state = drag.current
-    if (!state || state.rect.width === 0 || state.rect.height === 0) return
-    const dx = (event.clientX - state.startX) / state.rect.width
-    const dy = (event.clientY - state.startY) / state.rect.height
+    if (!state) return
+    const { dx, dy } = deltaInImage(
+      event.clientX - state.startX,
+      event.clientY - state.startY,
+      state.rect
+    )
     // Hitung dari keadaan awal: elemen dikembalikan ke posisi asalnya dulu,
     // lalu model yang sudah teruji yang menerapkan pergeserannya.
     const base = annotations.map((item) =>
@@ -142,8 +179,11 @@ export function AnnotationHitLayer({
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
     // Satu langkah undo per seretan, bukan satu per piksel.
-    const dx = (event.clientX - state.startX) / state.rect.width
-    const dy = (event.clientY - state.startY) / state.rect.height
+    const { dx, dy } = deltaInImage(
+      event.clientX - state.startX,
+      event.clientY - state.startY,
+      state.rect
+    )
     const base = annotations.map((item) =>
       item.id === state.id ? state.origin : item
     )
@@ -166,6 +206,9 @@ export function AnnotationHitLayer({
     if (!delta) return
     // Tanpa ini halaman ikut menggulir saat Admin mengetuk panah.
     event.preventDefault()
+    // Dihentikan di sini supaya pendengar panah tingkat halaman (untuk elemen
+    // terpilih yang tidak menerima fokus) tidak menggeser elemen dua kali.
+    event.stopPropagation()
     onCommit(moveAnnotation(annotations, id, delta[0], delta[1]))
   }
 
@@ -178,6 +221,9 @@ export function AnnotationHitLayer({
       className='pointer-events-none absolute inset-0'
     >
       {annotations.map((annotation) => {
+        // Elemen tersembunyi tidak punya sasaran klik: tidak ada yang terlihat
+        // di kanvas. Ia tetap bisa dipilih lewat daftar lapisan di panel kanan.
+        if (annotation.hidden === true) return null
         const selected = annotation.id === selectedId
         const base =
           'absolute cursor-move pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
@@ -190,7 +236,7 @@ export function AnnotationHitLayer({
               aria-label={zoneLabel(t, annotation)}
               aria-pressed={selected}
               data-annotation={annotation.id}
-              className={base}
+              className={`${base} touch-none`}
               style={{
                 left: `${annotation.x * 100}%`,
                 top: `${annotation.y * 100}%`,
@@ -210,7 +256,10 @@ export function AnnotationHitLayer({
                     key={handle}
                     data-resize-handle={handle}
                     aria-hidden
-                    className='absolute size-3 rounded-sm border border-background bg-foreground'
+                    // Bola 12 px adalah ukuran yang enak dilihat, bukan ukuran
+                    // yang bisa dipegang jari: `before:-inset-2` memperluas
+                    // sasaran sentuh ke 28 px tanpa mengubah rupa.
+                    className='absolute size-3 rounded-sm border border-background bg-foreground before:absolute before:-inset-2 before:content-[""] touch-none'
                     style={handleStyle(handle)}
                     onPointerDown={(event) => {
                       event.stopPropagation()
@@ -225,23 +274,31 @@ export function AnnotationHitLayer({
         }
 
         return (
-          <div
+          <span
             key={annotation.id}
             role='button'
             tabIndex={0}
             aria-label={annotation.text}
             aria-pressed={selected}
             data-annotation={annotation.id}
-            className={`${base} -translate-x-1/2 -translate-y-1/2 rounded`}
+            /*
+             * Kotak ini menggambar teks yang SAMA dengan `MapScene` tetapi
+             * tanpa tinta (`text-transparent`) dan tanpa latar, sehingga ukuran
+             * kotaknya persis sebesar label yang terlihat. Sebelumnya kotak
+             * kosong dengan `minWidth: 4rem` dipakai sebagai sasaran: label
+             * pendek mendapat area tak terlihat dua kali lebih besar, sementara
+             * tepi label panjang justru tidak bisa dipegang.
+             */
+            className={`${base} absolute max-w-[60%] -translate-x-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 text-center leading-tight font-semibold whitespace-pre-wrap select-none touch-none`}
             style={{
               left: `${annotation.x * 100}%`,
               top: `${annotation.y * 100}%`,
-              outline: selected ? '2px dashed currentColor' : undefined,
-              // Tanpa teks, kotak ini menyusut jadi sebesar paddingnya dan
-              // hampir mustahil diseret. Ukuran minimumnya memberi sasaran
-              // klik yang wajar tanpa mengubah apa pun yang terlihat.
-              minWidth: '4rem',
-              minHeight: '1.75rem',
+              fontSize: labelStyle(annotation),
+              // `color: transparent` (bukan kelas utilitas): tinta label hanya
+              // digambar `MapScene`, dan kotak ini meniru ukurannya tanpa
+              // menambah satu pun huruf yang terlihat.
+              color: 'transparent',
+              outline: selected ? '2px dashed rgba(15, 23, 42, 0.85)' : undefined,
             }}
             onPointerDown={(event) => begin(event, annotation, 'move')}
             onClick={(event) => event.stopPropagation()}
@@ -249,13 +306,8 @@ export function AnnotationHitLayer({
             onPointerUp={end}
             onKeyDown={(event) => handleKey(event, annotation.id)}
           >
-            {/* Teks TIDAK dirender di sini. `MapScene` sudah menggambarnya
-                dengan gaya yang benar (putih di atas latar gelap); merender
-                teks yang sama lagi di lapisan ini menghasilkan dua huruf
-                bertumpuk — satu putih, satu hitam. Lapisan ini hanya
-                menangkap pointer, dan `aria-label` sudah memberi nama untuk
-                pembaca layar. */}
-          </div>
+            {annotation.text}
+          </span>
         )
       })}
     </div>
@@ -382,12 +434,21 @@ export function MapToolbar({
   const t = useT()
 
   return (
-    <div className='space-y-4 rounded-lg border bg-card p-3'>
-      <div className='space-y-1'>
-        <p className='text-xs font-medium text-muted-foreground'>
-          {t('master.mapEditor.tools')}
-        </p>
-        <div className='grid gap-1'>
+    /*
+     * Bilah mendatar di atas kanvas, bukan kolom 208 px di sampingnya.
+     *
+     * Kolom sempit memaksa empat alat, pemilih jenis zona, zoom, dan undo
+     * ditumpuk ke bawah, sehingga tinggi kolom itu melebihi denah dan mendorong
+     * kanvas jauh ke bawah pada layar sempit. Sebagai bilah, alat tetap terlihat
+     * sambil kanvas memakai seluruh lebar yang tersedia.
+     */
+    <div className='space-y-1.5 rounded-lg border bg-card p-2'>
+      <div className='flex flex-wrap items-center gap-1.5'>
+        <div
+          className='flex items-center gap-1'
+          role='group'
+          aria-label={t('master.mapEditor.tools')}
+        >
           {TOOLS.map(({ id, icon: Icon, key }) => (
             <Button
               key={id}
@@ -395,27 +456,28 @@ export function MapToolbar({
               size='sm'
               variant={tool === id ? 'default' : 'ghost'}
               aria-pressed={tool === id}
-              className='justify-start'
+              aria-label={t(key)}
               onClick={() => onToolChange(id)}
             >
               <Icon />
-              {t(key)}
+              {/* Di layar sempit labelnya disembunyikan: nama tombol tetap
+                  terbaca pembaca layar lewat `aria-label`, dan bilah alat
+                  tidak lagi memakan 168 px tinggi layar ponsel. */}
+              <span className='hidden sm:inline'>{t(key)}</span>
             </Button>
           ))}
         </div>
-        <p className='text-xs text-muted-foreground'>{t(TOOL_HINT[tool])}</p>
-      </div>
 
-      {tool === 'zone' ? (
-        <div className='grid gap-1 border-t pt-3'>
-          <span className='text-xs font-medium text-muted-foreground'>
-            {t('master.mapEditor.zoneKind')}
-          </span>
+        {tool === 'zone' ? (
           <Select
             value={zoneKind}
             onValueChange={(value) => onZoneKindChange(value as ZoneKind)}
           >
-            <SelectTrigger className='w-full'>
+            <SelectTrigger
+              size='sm'
+              className='w-40'
+              aria-label={t('master.mapEditor.zoneKind')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -426,16 +488,18 @@ export function MapToolbar({
               ))}
             </SelectContent>
           </Select>
-        </div>
-      ) : null}
+        ) : null}
 
-      <div className='grid gap-1 border-t pt-3'>
-        <span className='text-xs font-medium text-muted-foreground'>
-          {t('master.mapEditor.zoomLevel', {
-            percent: Math.round(zoom * 100),
-          })}
-        </span>
+        <span className='mx-0.5 h-6 w-px bg-border' aria-hidden />
+
         <div className='flex items-center gap-1'>
+          {/* Angka zoom disembunyikan di layar sempit: tombolnya sendiri yang
+              dipakai, dan angka itu mendorong bilah alat jadi empat baris. */}
+          <span className='mr-1 hidden text-xs text-muted-foreground tabular-nums sm:inline'>
+            {t('master.mapEditor.zoomLevel', {
+              percent: Math.round(zoom * 100),
+            })}
+          </span>
           <Button
             type='button'
             size='icon'
@@ -467,33 +531,33 @@ export function MapToolbar({
             <Maximize2 />
           </Button>
         </div>
-        <p className='text-xs text-muted-foreground'>
-          {t('master.mapEditor.zoomHint')}
-        </p>
-      </div>
 
-      <div className='flex flex-wrap gap-1 border-t pt-3'>
+        <span className='mx-0.5 h-6 w-px bg-border' aria-hidden />
+
         <Button
           type='button'
           size='sm'
           variant='outline'
           disabled={!canUndo}
+          aria-label={t('master.mapEditor.undo')}
           onClick={onUndo}
         >
           <Undo2 />
-          {t('master.mapEditor.undo')}
+          <span className='hidden sm:inline'>{t('master.mapEditor.undo')}</span>
         </Button>
         <Button
           type='button'
           size='sm'
           variant='outline'
           disabled={!canRedo}
+          aria-label={t('master.mapEditor.redo')}
           onClick={onRedo}
         >
           <Redo2 />
-          {t('master.mapEditor.redo')}
+          <span className='hidden sm:inline'>{t('master.mapEditor.redo')}</span>
         </Button>
       </div>
+      <p className='text-xs text-muted-foreground'>{t(TOOL_HINT[tool])}</p>
     </div>
   )
 }
@@ -686,16 +750,29 @@ function TextScaleField({
   )
 }
 
-/** Panel properti elemen terpilih di sisi kanan kanvas. */
+/**
+ * Panel kanan: properti elemen terpilih, daftar lapisan, dan pengaturan denah.
+ *
+ * Tiga bagian dengan urutan yang mengikuti pertanyaan Admin: "apa yang sedang
+ * saya sentuh", "apa saja yang ada di denah ini", dan "bagaimana denah ini
+ * tampil di layar lain". Pengaturan gudang (ukuran pin) sengaja dipisah ke
+ * bagian paling bawah: sebelumnya ia duduk di atas properti elemen, sehingga
+ * Admin yang memilih satu zona melihat penggeser "50%" tanpa tahu itu milik
+ * siapa.
+ */
 export function MapProperties({
   annotations,
   selectedId,
   selectedDock,
+  onSelect,
   onDelete,
   onChangeText,
   onChangeTextScale,
   onChangeKind,
   onChangeColor,
+  onChangeZoneBox,
+  onToggleHidden,
+  onMoveLayer,
   onPlace,
   onRemovePoint,
   pinScale,
@@ -710,11 +787,15 @@ export function MapProperties({
     mapX: number | null
     mapY: number | null
   } | null
+  onSelect: (id: string | null) => void
   onDelete: () => void
   onChangeText: (text: string) => void
   onChangeTextScale: (scale: number) => void
   onChangeKind: (kind: ZoneKind) => void
   onChangeColor: (color: MapColor) => void
+  onChangeZoneBox: (box: { x: number; y: number; w: number; h: number }) => void
+  onToggleHidden: (id: string, hidden: boolean) => void
+  onMoveLayer: (id: string, direction: 'front' | 'back') => void
   onPlace: (dockId: number, point: { x: number; y: number }) => void
   onRemovePoint: (dockId: number) => void
   /** Ukuran pin gudang ini, 50..250. */
@@ -725,24 +806,21 @@ export function MapProperties({
   const t = useT()
   const selected =
     annotations.find((annotation) => annotation.id === selectedId) ?? null
+  // Daftar lapisan menampilkan yang paling atas lebih dulu, sama seperti
+  // tumpukan gambar: elemen terakhir yang digambar ada di puncak.
+  const layers = [...annotations].reverse()
+
+  function nameOf(annotation: MapAnnotation): string {
+    return annotation.type === 'zone'
+      ? t(ZONE_LABEL_KEY[annotation.kind])
+      : annotation.text
+  }
 
   return (
-    <div className='space-y-4 rounded-lg border bg-card p-3'>
+    <div className='space-y-3 rounded-lg border bg-card p-3'>
       <p className='text-xs font-medium text-muted-foreground'>
         {t('master.mapEditor.properties')}
       </p>
-
-      {/*
-        Penggeser ukuran pin SELALU terlihat, bukan hanya saat sebuah dock
-        dipilih: masalahnya selalu "pin di gudang ini terlalu besar", dan Admin
-        tidak mungkin menebak bahwa ia harus memilih satu pin dulu untuk
-        menemukan penggesernya.
-      */}
-      <PinScaleField
-        value={pinScale}
-        saving={savingPinScale}
-        onCommit={onChangePinScale}
-      />
 
       {selectedDock ? (
         <div className='space-y-3'>
@@ -811,6 +889,63 @@ export function MapProperties({
                   onChange={onChangeColor}
                 />
               </div>
+              {/* Angka, bukan hanya seret: menyejajarkan kotak dengan garis
+                  dinding di denah CAD lewat seret praktis mustahil. */}
+              <div className='grid gap-1'>
+                <span className='text-xs text-muted-foreground'>
+                  {t('master.mapEditor.geometry')}
+                </span>
+                <div className='grid grid-cols-2 gap-2'>
+                  <PercentField
+                    label={t('master.mapAxisX')}
+                    value={selected.x}
+                    onCommit={(percent) =>
+                      onChangeZoneBox({
+                        x: percent / 100,
+                        y: selected.y,
+                        w: selected.w,
+                        h: selected.h,
+                      })
+                    }
+                  />
+                  <PercentField
+                    label={t('master.mapAxisY')}
+                    value={selected.y}
+                    onCommit={(percent) =>
+                      onChangeZoneBox({
+                        x: selected.x,
+                        y: percent / 100,
+                        w: selected.w,
+                        h: selected.h,
+                      })
+                    }
+                  />
+                  <PercentField
+                    label={t('master.mapEditor.zoneW')}
+                    value={selected.w}
+                    onCommit={(percent) =>
+                      onChangeZoneBox({
+                        x: selected.x,
+                        y: selected.y,
+                        w: percent / 100,
+                        h: selected.h,
+                      })
+                    }
+                  />
+                  <PercentField
+                    label={t('master.mapEditor.zoneH')}
+                    value={selected.h}
+                    onCommit={(percent) =>
+                      onChangeZoneBox({
+                        x: selected.x,
+                        y: selected.y,
+                        w: selected.w,
+                        h: percent / 100,
+                      })
+                    }
+                  />
+                </div>
+              </div>
             </>
           ) : (
             <>
@@ -841,6 +976,98 @@ export function MapProperties({
           {t('master.mapEditor.nothingSelected')}
         </p>
       )}
+
+      <div className='space-y-1 border-t pt-3'>
+        <div className='flex items-center justify-between'>
+          <p className='flex items-center gap-1 text-xs font-medium text-muted-foreground'>
+            <Layers className='size-3.5' aria-hidden />
+            {t('master.mapEditor.layers')}
+          </p>
+          <span className='text-xs text-muted-foreground tabular-nums'>
+            {annotations.length}
+          </span>
+        </div>
+        {layers.length === 0 ? (
+          <p className='text-xs text-muted-foreground'>
+            {t('master.mapEditor.layersEmpty')}
+          </p>
+        ) : (
+          <ul className='space-y-0.5' data-map-layers>
+            {layers.map((annotation) => {
+              const active = annotation.id === selectedId
+              const hidden = annotation.hidden === true
+              return (
+                <li
+                  key={annotation.id}
+                  data-layer-row={annotation.id}
+                  className={`flex items-center gap-1 rounded px-1 ${active ? 'bg-accent' : ''}`}
+                >
+                  <button
+                    type='button'
+                    aria-pressed={active}
+                    aria-label={t('master.mapEditor.selectLayer', {
+                      name: nameOf(annotation),
+                    })}
+                    onClick={() => onSelect(annotation.id)}
+                    className='min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-xs'
+                  >
+                    {nameOf(annotation)}
+                  </button>
+                  <button
+                    type='button'
+                    aria-label={
+                      hidden
+                        ? t('master.mapEditor.show')
+                        : t('master.mapEditor.hide')
+                    }
+                    aria-pressed={hidden}
+                    onClick={() => onToggleHidden(annotation.id, !hidden)}
+                    className='grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent'
+                  >
+                    {hidden ? (
+                      <EyeOff className='size-3.5' />
+                    ) : (
+                      <Eye className='size-3.5' />
+                    )}
+                  </button>
+                  <button
+                    type='button'
+                    aria-label={t('master.mapEditor.toFront')}
+                    onClick={() => onMoveLayer(annotation.id, 'front')}
+                    className='grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent'
+                  >
+                    <ArrowUp className='size-3.5' />
+                  </button>
+                  <button
+                    type='button'
+                    aria-label={t('master.mapEditor.toBack')}
+                    onClick={() => onMoveLayer(annotation.id, 'back')}
+                    className='grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent'
+                  >
+                    <ArrowDown className='size-3.5' />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Pengaturan gudang, bukan properti elemen: dipisah ke bawah supaya
+          Admin tidak menduga penggeser ini milik elemen yang sedang dipilih. */}
+      <Collapsible className='border-t pt-3'>
+        <CollapsibleTrigger className='flex w-full items-center justify-between gap-2 text-xs font-medium text-muted-foreground'>
+          {t('master.mapEditor.planSettings')}
+          <ChevronDown className='size-3.5' />
+        </CollapsibleTrigger>
+        <CollapsibleContent className='pt-2'>
+          <PinScaleField
+            value={pinScale}
+            saving={savingPinScale}
+            onCommit={onChangePinScale}
+          />
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   )
 }

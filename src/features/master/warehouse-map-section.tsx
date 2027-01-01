@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import {
+  Check,
   Loader2,
   MapPin,
   Save,
@@ -17,7 +18,12 @@ import {
 } from 'lucide-react'
 import type { WarehouseMapEditor } from '@/lib/api/types'
 import { useT } from '@/lib/i18n'
-import type { MapAnnotation, MapColor, ZoneKind } from '@/lib/map-annotations'
+import {
+  MAX_ANNOTATIONS,
+  type MapAnnotation,
+  type MapColor,
+  type ZoneKind,
+} from '@/lib/map-annotations'
 import { pinFontSize } from '@/lib/map-pin'
 import { placePoint, type MapPoint } from '@/lib/map-points'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -50,9 +56,13 @@ import {
   commit,
   initHistory,
   isDirty,
+  moveAnnotation,
+  moveLayer,
   redo,
   removeAnnotation,
+  setAnnotationHidden,
   setLabelScale,
+  setZoneBox,
   setZoneColor,
   setZoneKind as applyZoneKind,
   undo,
@@ -60,7 +70,9 @@ import {
   type History,
 } from './annotation-editor-model'
 import {
+  centerOn,
   clampPan,
+  pointInImage,
   zoomAt,
   zoomAtPoint,
   zoomIn,
@@ -83,6 +95,12 @@ function isEditableTarget(target: EventTarget | null): boolean {
     target.tagName === 'SELECT'
   )
 }
+
+/**
+ * Jeda autosave. Cukup lama untuk tidak mengirim satu permintaan per piksel
+ * seretan, cukup pendek untuk tidak terasa seperti pekerjaan yang menggantung.
+ */
+const AUTOSAVE_DELAY = 900
 
 export function WarehouseMapSection({
   warehouses,
@@ -118,6 +136,7 @@ export function WarehouseMapSection({
   const t = useT()
   const [selectedDockId, setSelectedDockId] = useState<number | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const imageRef = useRef<HTMLImageElement | null>(null)
 
   const saved = map?.annotations ?? []
   const [history, setHistory] = useState<History>(() => initHistory(saved))
@@ -128,8 +147,12 @@ export function WarehouseMapSection({
   const [zoneKind, setZoneKind] = useState<ZoneKind>('LOADING')
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState<Pan>({ x: 0, y: 0 })
+  const [notice, setNotice] = useState<'limit' | 'selectDockFirst' | null>(null)
   const drag = useRef<{ x: number; y: number; pan: Pan } | null>(null)
   const frameRef = useRef<HTMLDivElement | null>(null)
+  // Isi denah yang terakhir dikirim ke server. Dipakai autosave: selama isi
+  // sekarang sama dengan yang sudah dikirim, tidak ada yang perlu dikirim ulang.
+  const lastSent = useRef<string>('')
 
   // Riwayat direset hanya saat gudang atau gambarnya berganti — bukan pada
   // setiap refetch. Kalau direset pada setiap refetch, Admin yang sedang
@@ -146,12 +169,53 @@ export function WarehouseMapSection({
     setTool('select')
     setZoom(1)
     setPan({ x: 0, y: 0 })
+    setNotice(null)
+    // Apa pun yang dikirim untuk gudang sebelumnya tidak berlaku di sini.
+    lastSent.current = JSON.stringify(saved)
     // `saved` sengaja tidak masuk dependensi: ia berubah setiap refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey])
 
   const annotations = history.present
   const dirty = isDirty(history, saved)
+  const payload = JSON.stringify(annotations)
+
+  /**
+   * Autosave.
+   *
+   * Menunda sebentar supaya menyeret zona tidak mengirim satu PATCH per piksel,
+   * dan tidak mengirim ulang isi yang sudah terkirim (`lastSent`). Sebelumnya
+   * anotasi hanya tersimpan saat Admin menekan "Simpan denah", sementara titik
+   * dock dan ukuran pin tersimpan seketika — dua model simpan di satu layar,
+   * sehingga Admin tidak bisa menebak mana yang sudah aman.
+   */
+  useEffect(() => {
+    if (!dirty) {
+      lastSent.current = payload
+      return
+    }
+    if (payload === lastSent.current) return
+    if (!onSaveAnnotations) return
+    const timer = setTimeout(() => {
+      lastSent.current = payload
+      onSaveAnnotations(annotations)
+    }, AUTOSAVE_DELAY)
+    return () => clearTimeout(timer)
+  }, [payload, dirty, annotations, onSaveAnnotations])
+
+  /**
+   * Muat ulang atau menutup tab saat masih ada perubahan yang belum terkirim
+   * akan membuangnya tanpa jejak. Peramban hanya bisa menampilkan dialog
+   * bawaannya sendiri; isi pesan tidak bisa diatur.
+   */
+  useEffect(() => {
+    if (!dirty) return
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
 
   function apply(next: MapAnnotation[]) {
     setHistory((current) => commit(current, next))
@@ -175,42 +239,76 @@ export function WarehouseMapSection({
   )
   const selectedDock = docks.find((dock) => dock.id === selectedDockId) ?? null
 
-  /** Titik klik dalam koordinat gambar, memperhitungkan zoom dan geseran. */
+  /**
+   * Titik klik dalam koordinat gambar.
+   *
+   * Diukur dari kotak GAMBAR, bukan kotak kanvas: kanvas lebih tinggi daripada
+   * gambar (baris grid diregangkan panel sebelah), sehingga versi lama
+   * menyimpan titik puluhan persen lebih tinggi daripada tempat Admin menunjuk.
+   * Kotak gambar sudah ikut zoom dan geseran, jadi tidak perlu membagi dengan
+   * zoom maupun menggeser dengan pan.
+   */
   function pointFromEvent(event: React.MouseEvent<HTMLDivElement>) {
-    const rect = event.currentTarget.getBoundingClientRect()
-    if (rect.width === 0 || rect.height === 0) return null
-    const localX = (event.clientX - rect.left) / rect.width
-    const localY = (event.clientY - rect.top) / rect.height
-    return placePoint((localX - pan.x) / zoom, (localY - pan.y) / zoom)
+    const image = imageRef.current
+    if (!image) return null
+    const rect = image.getBoundingClientRect()
+    return pointInImage(event.clientX, event.clientY, {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    })
   }
 
   function handleCanvasClick(event: React.MouseEvent<HTMLDivElement>) {
     const point = pointFromEvent(event)
-    if (!point) return
+
+    // Klik di luar gambar hanya membatalkan pilihan. Menaruh dock di sana akan
+    // menghasilkan titik yang tidak menunjuk ruang apa pun di denah.
+    if (!point) {
+      setSelectedAnnotationId(null)
+      return
+    }
 
     if (tool === 'zone') {
+      if (annotations.length >= MAX_ANNOTATIONS) {
+        setNotice('limit')
+        return
+      }
       const next = addZone(annotations, zoneKind, point)
       if (next.length === annotations.length) return
       apply(next)
       setSelectedAnnotationId(next[next.length - 1]?.id ?? null)
       setSelectedDockId(null)
+      setNotice(null)
       return
     }
 
     if (tool === 'text') {
+      if (annotations.length >= MAX_ANNOTATIONS) {
+        setNotice('limit')
+        return
+      }
       const next = addLabel(annotations, t('master.mapEditor.newText'), point)
       if (next.length === annotations.length) return
       apply(next)
       setSelectedAnnotationId(next[next.length - 1]?.id ?? null)
       setSelectedDockId(null)
+      setNotice(null)
       return
     }
 
     // Hanya alat Pin yang boleh memindahkan dock. Sebelumnya klik kosong
     // memindahkan dock yang sedang terpilih, sehingga Admin yang bermaksud
     // membatalkan pilihan diam-diam merelokasi dock.
-    if (tool === 'pin' && selectedDock && onPlace) {
+    if (tool === 'pin') {
+      if (!selectedDock || !onPlace) {
+        // Tanpa pesan, klik ini tampak rusak: tidak ada yang terjadi sama sekali.
+        setNotice('selectDockFirst')
+        return
+      }
       onPlace(selectedDock.id, point)
+      setNotice(null)
       return
     }
 
@@ -262,37 +360,87 @@ export function WarehouseMapSection({
   }, [zoom, map?.mapImageUrl])
 
   /**
-   * Tombol Delete menghapus elemen yang sedang dipilih.
+   * Pintasan papan ketik editor.
    *
    * Pendengar dipasang di `window`, bukan di kanvas atau elemen anotasi:
    * `begin()` memanggil `preventDefault()` supaya seret tidak memilih teks,
    * sehingga elemen yang diklik TIDAK menerima fokus dan `onKeyDown` di sana
-   * tidak akan pernah berjalan. Selama ada elemen terpilih, Admin cukup
-   * menekan Delete tanpa memedulikan di mana fokus berada.
+   * tidak akan pernah berjalan. Akibatnya, sebelum ini, menekan panah setelah
+   * mengklik zona tidak menggeser apa pun — pendengar panah hanya ada di
+   * elemen yang tidak pernah mendapat fokus.
    *
-   * Kolom teks dikecualikan: saat Admin menyunting label, Delete dan Backspace
-   * harus menghapus huruf, bukan menghapus elemen yang sedang disunting.
-   * Backspace ikut ditangani karena papan ketik tanpa tombol Delete
-   * (umumnya di laptop) mengirim Backspace.
+   * Kolom teks dikecualikan: saat Admin menyunting label, Delete, Backspace,
+   * dan Ctrl+Z harus berlaku pada teks, bukan pada elemen denah.
    */
   useEffect(() => {
-    if (!selectedAnnotationId) return
-
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Delete' && event.key !== 'Backspace') return
       if (isEditableTarget(event.target)) return
-      // Tanpa ini, Backspace di sebagian peramban menavigasi ke halaman
-      // sebelumnya dan pekerjaan yang belum disimpan hilang.
+      const mod = event.ctrlKey || event.metaKey
+      const key = event.key.toLowerCase()
+
+      if (mod && key === 'z') {
+        event.preventDefault()
+        setHistory((current) => (event.shiftKey ? redo(current) : undo(current)))
+        return
+      }
+      if (mod && key === 'y') {
+        event.preventDefault()
+        setHistory((current) => redo(current))
+        return
+      }
+      if (mod && key === 's') {
+        event.preventDefault()
+        if (dirty && onSaveAnnotations) {
+          lastSent.current = payload
+          onSaveAnnotations(annotations)
+        }
+        return
+      }
+      if (event.key === 'Escape') {
+        setSelectedAnnotationId(null)
+        setSelectedDockId(null)
+        setTool('select')
+        return
+      }
+
+      // Panah ditangani elemen anotasi saat ia fokus lewat Tab; di sini hanya
+      // untuk elemen terpilih yang tidak menerima fokus karena diklik.
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('[data-annotation]')
+      ) {
+        return
+      }
+
+      if (!selectedAnnotationId) return
+
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        // Tanpa ini, Backspace di sebagian peramban menavigasi ke halaman
+        // sebelumnya dan pekerjaan yang belum tersimpan hilang.
+        event.preventDefault()
+        deleteSelectedAnnotation()
+        return
+      }
+
+      const step = event.shiftKey ? 0.02 : 0.005
+      const deltas: Record<string, [number, number]> = {
+        ArrowLeft: [-step, 0],
+        ArrowRight: [step, 0],
+        ArrowUp: [0, -step],
+        ArrowDown: [0, step],
+      }
+      const delta = deltas[event.key]
+      if (!delta) return
       event.preventDefault()
-      deleteSelectedAnnotation()
+      apply(moveAnnotation(annotations, selectedAnnotationId, delta[0], delta[1]))
     }
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-    // `deleteSelectedAnnotation` memakai `selectedAnnotationId` dari render
-    // yang sama; mendaftarkannya ulang hanya perlu saat pilihan berubah.
+    // `deleteSelectedAnnotation` dan `apply` memakai nilai dari render ini;
+    // mendaftarkan ulang pendengar hanya perlu saat nilai itu berubah.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedAnnotationId])
+  }, [selectedAnnotationId, annotations, dirty, payload, onSaveAnnotations])
 
   function beginPan(event: React.PointerEvent<HTMLDivElement>) {
     // Geser pandangan hanya saat diperbesar, dan hanya dengan tombol tengah
@@ -334,7 +482,16 @@ export function WarehouseMapSection({
         <div className='flex flex-wrap items-center gap-2'>
           <Select
             value={warehouseId ? String(warehouseId) : undefined}
-            onValueChange={(value) => onPickWarehouse?.(Number(value))}
+            onValueChange={(value) => {
+              // Pindah gudang me-reset riwayat editor, jadi perubahan yang
+              // belum terkirim harus dikirim dulu — kalau tidak, pekerjaan
+              // Admin hilang tanpa satu pun peringatan.
+              if (dirty && onSaveAnnotations) {
+                lastSent.current = payload
+                onSaveAnnotations(annotations)
+              }
+              onPickWarehouse?.(Number(value))
+            }}
           >
             <SelectTrigger className='w-64'>
               <SelectValue placeholder={t('master.mapPickWarehouse')} />
@@ -369,28 +526,41 @@ export function WarehouseMapSection({
             {map?.mapImageUrl ? t('master.mapReplace') : t('master.mapUpload')}
           </Button>
 
-          {/* Simpan dijauhkan dari alat lain dan selalu di ujung kanan: dengan
-              tata letak tiga panel, tombol ini yang paling sering dicari. */}
-          <div className='ml-auto flex items-center gap-2'>
-            {dirty ? (
-              <span className='text-xs text-muted-foreground'>
-                {t('master.mapEditor.unsaved')}
-              </span>
-            ) : null}
-            <Button
-              type='button'
-              disabled={!dirty || savingAnnotations}
-              onClick={() => onSaveAnnotations?.(annotations)}
-            >
-              {savingAnnotations ? (
-                <Loader2 className='animate-spin' />
-              ) : (
-                <Save />
-              )}
-              {t('master.mapEditor.save')}
-            </Button>
+          {/* Status autosave, bukan tombol simpan: satu-satunya cara menyimpan
+              adalah otomatis, jadi yang perlu dilihat Admin adalah "sudah
+              aman atau belum". */}
+          <div
+            className='ml-auto flex items-center gap-1.5 text-xs text-muted-foreground'
+            role='status'
+            aria-live='polite'
+            data-map-save-status
+          >
+            {savingAnnotations ? (
+              <>
+                <Loader2 className='size-3.5 animate-spin' aria-hidden />
+                {t('master.mapEditor.saving')}
+              </>
+            ) : dirty ? (
+              <>
+                <Save className='size-3.5' aria-hidden />
+                {t('master.mapEditor.pending')}
+              </>
+            ) : (
+              <>
+                <Check className='size-3.5' aria-hidden />
+                {t('master.mapEditor.autoSaved')}
+              </>
+            )}
           </div>
         </div>
+
+        {notice ? (
+          <p role='alert' className='text-xs font-medium text-warning'>
+            {notice === 'limit'
+              ? t('master.mapEditor.limit', { count: MAX_ANNOTATIONS })
+              : t('master.mapEditor.selectDockFirst')}
+          </p>
+        ) : null}
 
         {error ? <ErrorBlock error={error} /> : null}
 
@@ -424,8 +594,11 @@ export function WarehouseMapSection({
         ) : null}
 
         {map?.mapImageUrl ? (
-          <div className='grid gap-4 lg:grid-cols-[13rem_minmax(0,1fr)_15rem]'>
-            <div className='space-y-3'>
+          /* Kanvas lebih dulu, alat di atasnya, daftar dock di bawahnya.
+             Di layar sempit tata letak tiga kolom lama menaruh kanvas 866 px
+             dari atas — di luar pandangan setiap kali Admin perlu memilih alat. */
+          <div className='grid gap-3 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start'>
+            <div className='space-y-2'>
               <MapToolbar
                 tool={tool}
                 onToolChange={setTool}
@@ -444,116 +617,194 @@ export function WarehouseMapSection({
                 canRedo={history.future.length > 0}
               />
 
-              {/* Daftar dock ada di panel alat, bukan di bawah kanvas: dengan
-                  kanvas yang memenuhi lebar, daftar di bawahnya berada di luar
-                  pandangan setiap kali Admin perlu memilih dock. */}
-              <div className='space-y-1 rounded-lg border bg-card p-3'>
-                <p className='text-xs font-medium text-muted-foreground'>
-                  {t('master.mapEditor.tool.pin')}
-                </p>
-                {unplaced.length > 0 ? (
-                  <Badge variant='secondary' className='mb-1'>
-                    {t('master.mapUnplaced', { count: unplaced.length })}
-                  </Badge>
-                ) : null}
+              <div className='relative'>
+                <div
+                  ref={frameRef}
+                  data-testid='map-canvas'
+                  data-map-frame
+                  data-zoom={zoom}
+                  /*
+                   * `items-start` pada grid membuat bingkai ini setinggi
+                   * GAMBARNYA, bukan setinggi panel sebelah. Tanpa itu, bingkai
+                   * lebih tinggi daripada gambar: bagian bawahnya latar kosong
+                   * yang tetap dianggap bagian denah, dan semua hitungan
+                   * koordinat menjadi meleset.
+                   *
+                   * `[container-type:inline-size]` membuat ukuran pin mengikuti
+                   * LEBAR DENAH, sama seperti di tiket supir — sebelumnya `cqw`
+                   * milik pin jatuh ke lebar jendela peramban, sehingga pin di
+                   * editor bisa jauh lebih besar daripada yang dilihat supir.
+                   *
+                   * `touch-none` selalu, bukan hanya saat diperbesar: tanpa itu
+                   * peramban mengambil alih usapan jari untuk menggulir halaman
+                   * dan seret elemen tidak pernah terjadi.
+                   */
+                  className={`relative w-full touch-none overflow-hidden rounded-lg border bg-muted/30 [container-type:inline-size] ${
+                    tool === 'select' ? 'cursor-default' : 'cursor-crosshair'
+                  }`}
+                  onClick={handleCanvasClick}
+                  onPointerDown={beginPan}
+                  onPointerMove={movePan}
+                  onPointerUp={endPan}
+                  onPointerCancel={endPan}
+                >
+                  {/* Wadah bergeser dan berskala; penanda dock dan anotasi ikut
+                      di dalamnya supaya posisinya tetap sejajar dengan gambar. */}
+                  <div
+                    className='relative origin-top-left'
+                    style={{
+                      transform: `translate(${pan.x * 100}%, ${pan.y * 100}%) scale(${zoom})`,
+                      width: '100%',
+                    }}
+                  >
+                    <img
+                      ref={imageRef}
+                      data-map-image
+                      src={map.mapImageUrl}
+                      alt={t('master.mapAlt')}
+                      className='block w-full select-none'
+                      draggable={false}
+                    />
+                    <MapScene annotations={annotations} />
+                    <AnnotationHitLayer
+                      annotations={annotations}
+                      selectedId={selectedAnnotationId}
+                      onSelect={(id) => {
+                        setSelectedAnnotationId(id)
+                        if (id) setSelectedDockId(null)
+                      }}
+                      onPreview={(next) =>
+                        setHistory((h) => ({ ...h, present: next }))
+                      }
+                      onCommit={apply}
+                    />
+                    {placed.map((dock) => (
+                      <button
+                        key={dock.id}
+                        type='button'
+                        aria-label={dock.dockCode}
+                        aria-pressed={dock.id === selectedDockId}
+                        className={
+                          dock.id === selectedDockId
+                            ? 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary px-2 py-0.5 font-medium text-primary-foreground ring-2 ring-offset-1 before:absolute before:-inset-1.5 before:content-[""]'
+                            : 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background/90 px-2 py-0.5 font-medium shadow-sm before:absolute before:-inset-1.5 before:content-[""]'
+                        }
+                        style={{
+                          left: `${dock.mapX * 100}%`,
+                          top: `${dock.mapY * 100}%`,
+                          // Pratinjau ukuran pin yang sama dengan tiket supir
+                          // dan Denah Langsung — Admin melihat yang dilihat supir.
+                          fontSize: pinFontSize(map.mapPinScale),
+                        }}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setSelectedDockId(dock.id)
+                          setSelectedAnnotationId(null)
+                        }}
+                      >
+                        {dock.dockCode}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/*
+                   * Peta navigasi kecil saat diperbesar: tanpa ini Admin
+                   * kehilangan arah — 200% menampilkan seperempat denah, dan
+                   * tidak ada petunjuk bagian mana yang sedang dilihat.
+                   */}
+                  {zoom > 1 ? (
+                    <div
+                      aria-hidden
+                      data-map-minimap
+                      className='pointer-events-none absolute right-2 bottom-2 w-32 overflow-hidden rounded border bg-background/95 shadow-sm'
+                    >
+                      <img
+                        src={map.mapImageUrl}
+                        alt=''
+                        className='block w-full opacity-80'
+                      />
+                      <div
+                        className='absolute border-2 border-primary/70 bg-primary/10'
+                        style={{
+                          left: `${(-pan.x / zoom) * 100}%`,
+                          top: `${(-pan.y / zoom) * 100}%`,
+                          width: `${(1 / zoom) * 100}%`,
+                          height: `${(1 / zoom) * 100}%`,
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className='space-y-1 rounded-lg border bg-card p-2'>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <p className='text-xs font-medium text-muted-foreground'>
+                    {t('master.mapEditor.tool.pin')}
+                  </p>
+                  {unplaced.length > 0 ? (
+                    <Badge variant='secondary'>
+                      {t('master.mapUnplaced', { count: unplaced.length })}
+                    </Badge>
+                  ) : null}
+                </div>
+                <div className='flex flex-wrap gap-1'>
+                  {docks.map((dock) => {
+                    const hasPoint = dock.mapX !== null && dock.mapY !== null
+                    const selected = dock.id === selectedDockId
+                    return (
+                      <Button
+                        key={dock.id}
+                        type='button'
+                        data-testid={`dock-option-${dock.id}`}
+                        data-placed={hasPoint ? 'true' : 'false'}
+                        size='sm'
+                        variant={selected ? 'default' : 'outline'}
+                        /*
+                         * Chip yang sudah punya titik diberi tanda centang dan
+                         * chip yang belum tampil redup: sebelumnya keenam chip
+                         * terlihat sama, sehingga Admin harus menghitung sendiri
+                         * mana yang belum ditempatkan.
+                         */
+                        className={
+                          hasPoint
+                            ? undefined
+                            : 'border-dashed text-muted-foreground'
+                        }
+                        aria-label={
+                          hasPoint
+                            ? dock.dockCode
+                            : t('master.mapEditor.dockUnplaced', {
+                                code: dock.dockCode,
+                              })
+                        }
+                        onClick={() => {
+                          setSelectedDockId(dock.id)
+                          setSelectedAnnotationId(null)
+                          // Dock yang dipilih bisa berada di luar pandangan saat
+                          // denah diperbesar; tanpa memusatkan pandangan,
+                          // tombolnya tampak tidak melakukan apa pun.
+                          if (hasPoint && zoom > 1) {
+                            setPan(
+                              centerOn({ x: dock.mapX!, y: dock.mapY! }, zoom)
+                            )
+                          }
+                        }}
+                      >
+                        <MapPin />
+                        {dock.dockCode}
+                        {hasPoint ? (
+                          <Check className='size-3 opacity-70' aria-hidden />
+                        ) : null}
+                      </Button>
+                    )
+                  })}
+                </div>
                 {tool !== 'pin' ? (
                   <p className='text-xs text-muted-foreground'>
                     {t('master.mapEditor.pinHint')}
                   </p>
                 ) : null}
-                <div className='flex flex-wrap gap-1'>
-                  {docks.map((dock) => (
-                    <Button
-                      key={dock.id}
-                      type='button'
-                      data-testid={`dock-option-${dock.id}`}
-                      size='sm'
-                      variant={
-                        dock.id === selectedDockId ? 'default' : 'outline'
-                      }
-                      onClick={() => {
-                        setSelectedDockId(dock.id)
-                        setSelectedAnnotationId(null)
-                      }}
-                    >
-                      <MapPin />
-                      {dock.dockCode}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div
-              ref={frameRef}
-              data-testid='map-canvas'
-              data-map-frame
-              data-zoom={zoom}
-              className={`relative w-full overflow-hidden rounded-lg border bg-muted/30 ${
-                tool === 'select' ? 'cursor-default' : 'cursor-crosshair'
-              }`}
-              style={{ touchAction: zoom > 1 ? 'none' : undefined }}
-              onClick={handleCanvasClick}
-              onPointerDown={beginPan}
-              onPointerMove={movePan}
-              onPointerUp={endPan}
-              onPointerCancel={endPan}
-            >
-              {/* Wadah bergeser dan berskala; penanda dock dan anotasi ikut
-                  di dalamnya supaya posisinya tetap sejajar dengan gambar. */}
-              <div
-                className='relative origin-top-left'
-                style={{
-                  transform: `translate(${pan.x * 100}%, ${pan.y * 100}%) scale(${zoom})`,
-                  width: '100%',
-                }}
-              >
-                <img
-                  src={map.mapImageUrl}
-                  alt={t('master.mapAlt')}
-                  className='block w-full select-none'
-                  draggable={false}
-                />
-                <MapScene annotations={annotations} />
-                <AnnotationHitLayer
-                  annotations={annotations}
-                  selectedId={selectedAnnotationId}
-                  onSelect={(id) => {
-                    setSelectedAnnotationId(id)
-                    if (id) setSelectedDockId(null)
-                  }}
-                  onPreview={(next) =>
-                    setHistory((h) => ({ ...h, present: next }))
-                  }
-                  onCommit={apply}
-                />
-                {placed.map((dock) => (
-                  <button
-                    key={dock.id}
-                    type='button'
-                    aria-label={dock.dockCode}
-                    aria-pressed={dock.id === selectedDockId}
-                    className={
-                      dock.id === selectedDockId
-                        ? 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary px-2 py-0.5 font-medium text-primary-foreground ring-2 ring-offset-1'
-                        : 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background/90 px-2 py-0.5 font-medium'
-                    }
-                    style={{
-                      left: `${dock.mapX * 100}%`,
-                      top: `${dock.mapY * 100}%`,
-                      // Pratinjau ukuran pin yang sama dengan tiket supir dan
-                      // Denah Langsung — Admin melihat yang akan dilihat supir.
-                      fontSize: pinFontSize(map.mapPinScale),
-                    }}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      setSelectedDockId(dock.id)
-                      setSelectedAnnotationId(null)
-                    }}
-                  >
-                    {dock.dockCode}
-                  </button>
-                ))}
               </div>
             </div>
 
@@ -564,7 +815,21 @@ export function WarehouseMapSection({
               pinScale={map?.mapPinScale ?? 100}
               savingPinScale={savingPinScale}
               onChangePinScale={onChangePinScale}
+              onSelect={(id) => {
+                setSelectedAnnotationId(id)
+                if (id) setSelectedDockId(null)
+              }}
               onDelete={deleteSelectedAnnotation}
+              onToggleHidden={(id, hidden) =>
+                apply(setAnnotationHidden(annotations, id, hidden))
+              }
+              onMoveLayer={(id, direction) =>
+                apply(moveLayer(annotations, id, direction))
+              }
+              onChangeZoneBox={(box) => {
+                if (!selectedAnnotationId) return
+                apply(setZoneBox(annotations, selectedAnnotationId, box))
+              }}
               onChangeText={(text: string) => {
                 if (!selectedAnnotationId) return
                 apply(updateLabelText(annotations, selectedAnnotationId, text))

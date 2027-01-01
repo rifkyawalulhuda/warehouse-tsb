@@ -3,7 +3,10 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   ZOOM_STEP,
+  centerOn,
   clampPan,
+  deltaInImage,
+  pointInImage,
   zoomAt,
   zoomAtPoint,
   zoomIn,
@@ -111,5 +114,76 @@ describe('zoomAtPoint', () => {
       x: -0.4,
       y: -0.6,
     })
+  })
+})
+
+/**
+ * Koordinat yang diukur dari kotak GAMBAR, bukan kotak kanvas.
+ *
+ * Kanvas lebih tinggi daripada gambar karena baris grid diregangkan panel
+ * sebelah. Selama hitungannya memakai kotak kanvas, klik tersimpan puluhan
+ * persen lebih tinggi daripada tempat Admin menunjuk, dan seret membuat elemen
+ * bergerak lebih lambat daripada kursor. Aturan-aturan di bawah mengunci
+ * perilaku yang benar.
+ */
+describe('pointInImage', () => {
+  const rect = { left: 100, top: 50, width: 800, height: 600 }
+
+  it('mengembalikan pecahan terhadap gambar, bukan terhadap kanvas', () => {
+    expect(pointInImage(100, 50, rect)).toEqual({ x: 0, y: 0 })
+    expect(pointInImage(500, 350, rect)).toEqual({ x: 0.5, y: 0.5 })
+    expect(pointInImage(900, 650, rect)).toEqual({ x: 1, y: 1 })
+  })
+
+  it('menolak klik di luar gambar', () => {
+    // Klik di area latar di bawah gambar: dulu diterima dan menghasilkan titik
+    // yang tidak menunjuk ruang apa pun di denah.
+    expect(pointInImage(500, 700, rect)).toBeNull()
+    expect(pointInImage(500, 40, rect)).toBeNull()
+    expect(pointInImage(60, 300, rect)).toBeNull()
+  })
+
+  it('menolak kotak gambar yang belum punya ukuran', () => {
+    expect(pointInImage(10, 10, { left: 0, top: 0, width: 0, height: 0 })).toBeNull()
+  })
+})
+
+describe('deltaInImage', () => {
+  it('membagi pergeseran dengan ukuran gambar yang sedang tampil', () => {
+    // 120 px pada gambar setinggi 472 px berarti 25,4% tinggi gambar — bukan
+    // 17,2% seperti kalau dibagi tinggi kanvas 699 px.
+    expect(deltaInImage(0, 120, { left: 0, top: 0, width: 670, height: 472 }))
+      .toMatchObject({ dx: 0, dy: 120 / 472 })
+  })
+
+  it('mengikuti zoom karena kotak gambar yang dipakai sudah diskalakan', () => {
+    const atZoom2 = deltaInImage(0, 120, { left: 0, top: 0, width: 1340, height: 944 })
+    expect(atZoom2.dy).toBeCloseTo(120 / 944)
+  })
+
+  it('tidak membagi nol', () => {
+    expect(deltaInImage(20, 20, { left: 0, top: 0, width: 0, height: 0 })).toEqual({
+      dx: 0,
+      dy: 0,
+    })
+  })
+})
+
+describe('centerOn', () => {
+  it('menaruh titik di tengah bingkai', () => {
+    // zoom 2: titik 60% lebar gambar ditaruh di tengah bingkai.
+    const pan = centerOn({ x: 0.6, y: 0.4 }, 2)
+    expect(pan.x).toBeCloseTo(-0.7)
+    expect(pan.y).toBeCloseTo(-0.3)
+  })
+
+  it('menjepit di tepi supaya tidak ada latar kosong', () => {
+    const pan = centerOn({ x: 0, y: 0 }, 2)
+    expect(pan.x).toBe(0)
+    expect(pan.y).toBe(0)
+  })
+
+  it('tidak bergeser pada zoom 1 karena seluruh denah sudah terlihat', () => {
+    expect(centerOn({ x: 0.7, y: 0.3 }, 1)).toEqual({ x: 0, y: 0 })
   })
 })

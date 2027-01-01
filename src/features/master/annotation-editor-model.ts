@@ -270,6 +270,77 @@ export function setZoneColor(
 }
 
 /**
+ * Menyembunyikan atau menampilkan satu elemen di SEMUA denah.
+ *
+ * Elemen yang disembunyikan tetap tersimpan, tetap bisa dipilih lewat daftar
+ * lapisan, dan tetap ikut undo — jadi Admin bisa menyiapkan ulang denah
+ * bertahap tanpa kehilangan pekerjaan yang belum selesai.
+ */
+export function setAnnotationHidden(
+  annotations: MapAnnotation[],
+  id: string,
+  hidden: boolean
+): MapAnnotation[] {
+  return annotations.map((annotation) => {
+    if (annotation.id !== id) return annotation
+    if (hidden) return { ...annotation, hidden: true }
+    // `hidden: false` sengaja TIDAK disimpan: bentuk tanpa kunci itu sama
+    // artinya dan membuat perbandingan dengan data server tetap sama.
+    const { hidden: _dropped, ...rest } = annotation
+    return rest as MapAnnotation
+  })
+}
+
+/**
+ * Urutan elemen menentukan siapa yang di atas: elemen terakhir digambar
+ * terakhir, jadi ia yang menangkap klik saat bertumpuk.
+ *
+ * Tanpa kendali urutan, dua kotak yang bertumpuk membuat yang bawah tidak bisa
+ * dipilih sama sekali — satu-satunya jalan sebelumnya adalah menghapus yang
+ * atas, dan itu bukan pilihan yang wajar.
+ */
+export function moveLayer(
+  annotations: MapAnnotation[],
+  id: string,
+  direction: 'front' | 'back'
+): MapAnnotation[] {
+  const index = annotations.findIndex((annotation) => annotation.id === id)
+  if (index < 0) return annotations
+  const target = direction === 'front' ? index + 1 : index - 1
+  if (target < 0 || target >= annotations.length) return annotations
+  const next = [...annotations]
+  const [item] = next.splice(index, 1)
+  next.splice(target, 0, item!)
+  return next
+}
+
+/**
+ * Posisi dan ukuran zona dalam pecahan 0..1, dijepit ke dalam gambar.
+ *
+ * Ditulis untuk kolom angka di panel properti: menyeret sudut sampai sejajar
+ * dengan garis dinding di denah CAD praktis mustahil, sedangkan mengetik
+ * angka tidak.
+ */
+export function setZoneBox(
+  annotations: MapAnnotation[],
+  id: string,
+  box: { x: number; y: number; w: number; h: number }
+): MapAnnotation[] {
+  return annotations.map((annotation) => {
+    if (annotation.id !== id || annotation.type !== 'zone') return annotation
+    const x = clamp(box.x, 0, 1 - MIN_BOX)
+    const y = clamp(box.y, 0, 1 - MIN_BOX)
+    return {
+      ...annotation,
+      x,
+      y,
+      w: clamp(box.w, MIN_BOX, 1 - x),
+      h: clamp(box.h, MIN_BOX, 1 - y),
+    }
+  })
+}
+
+/**
  * Riwayat undo/redo sebagai daftar snapshot.
  *
  * `present` adalah keadaan yang sedang tampil. Menyimpan snapshot, bukan
